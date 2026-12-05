@@ -53,6 +53,11 @@ stable release is cut.
   over. A udev rule from Bluefin turns off the touchpad's wakeup on
   Framework Laptop 13 models only; the power button, the keyboard and
   opening the lid still wake it.
+- **[da valutare] Btrfs gives back mostly empty data space on its own.**
+  Dynamic and periodic reclaim of data block groups are switched on at
+  boot, as Bazzite does, so a disk that still has free space should no
+  longer report "No space left on device" because all of it was handed to
+  data chunks. Deduced from Bazzite's change, not measured on Lucciola.
 
 ### Fixed (2026-12-05, upstream review)
 - **VS Code installs extensions again.** Fedora 45 ships OpenSSL 4, and
