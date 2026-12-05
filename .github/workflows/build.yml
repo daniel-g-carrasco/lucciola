@@ -1012,11 +1012,19 @@ jobs:
       # keyless OIDC. Least privilege (review P2.6).
     steps:
       - name: Install Cosign
-        # SHA-pinned for supply-chain safety. v3.10.1 pulls cosign v3.0.6
-        # which patches CVE-2026-39395 (GHSA-w6c6-c85g-mmv6, verify-blob-
-        # attestation false-positive on malformed payloads). Floating
-        # @v3 doesn't guarantee >= v3.0.6. See audit §6.2.
+        # The installer is SHA-pinned for supply-chain safety, and the cosign
+        # it installs is pinned too (cosign-release; without it the
+        # installer's own default, v3.0.6 for v4.1.2, decided). Anything
+        # from v3.0.6 on carries the fix for CVE-2026-39395
+        # (GHSA-w6c6-c85g-mmv6, verify-blob-attestation false positive on
+        # malformed payloads); see audit §6.2. v3.1.6 is Bluefin's
+        # (ublue-os/bluefin#5261) and still writes the classic signature
+        # below: checked on 2026-12-05 with skopeo 1.25 against a local
+        # registry. The same version in every workflow that installs cosign;
+        # Renovate moves them together (renovate.json5).
         uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6  # v4.1.2
+        with:
+          cosign-release: v3.1.6
 
       - name: Cosign login to GHCR
         # cosign sign reads ~/.docker/config.json; nothing in this fresh

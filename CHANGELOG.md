@@ -28,6 +28,10 @@ stable release is cut.
   Outdated comments (uupd's Flatpak step, fixed upstream in uupd 1.5.8)
   and the base named in the upstream notes are brought up to date, and the
   review is recorded in `docs/upstream-inspirations.md`.
+- **The cosign that signs and verifies images is pinned** (v3.1.6, as
+  Bluefin uses) in every workflow, instead of whatever the installer
+  defaults to; Renovate proposes new versions. The signatures devices
+  check are made exactly as before.
 
 ### Added (2026-12-05, upstream review)
 - **The touchpad no longer wakes a Framework Laptop 13 in a bag.** Pressure

@@ -162,6 +162,22 @@
       datasourceTemplate: 'docker',
     },
     {
+      // The cosign that sigstore/cosign-installer installs, pinned with
+      // cosign-release in every workflow that signs or verifies (upstream
+      // review 2026-12, after Bluefin #5261). The installer's SHA is moved
+      // by the github-actions manager; this moves the cosign version, in
+      // all the workflows at once.
+      customType: 'regex',
+      managerFilePatterns: [
+        '/\\.github/workflows/[^/]+\\.ya?ml$/',
+      ],
+      matchStrings: [
+        'cosign-release: (?<currentValue>v\\d+\\.\\d+\\.\\d+)',
+      ],
+      depNameTemplate: 'sigstore/cosign',
+      datasourceTemplate: 'github-releases',
+    },
+    {
       // scrcpy (Phone Camera engine), pinned release tarball in
       // 70-phone-cam. Same sha-companion pattern: renovate bumps
       // SCRCPY_VERSION, .github/workflows/scrcpy-pin-sha.yml sets
