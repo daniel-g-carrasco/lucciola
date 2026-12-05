@@ -183,6 +183,11 @@ Specific patterns we follow:
   unchanged, installing uupd from the `ublue-os/packages` COPR when the
   base lacks it (we explicitly do NOT ship our own, see ADR 0005 and the
   superseded `scripts/update-all` in margine-fedora-atomic).
+- `/usr/lib/udev/rules.d/50-margine-framework13-wakeup.rules` is
+  Bluefin's rule from ublue-os/bluefin#5171 (a778ad621), copied unchanged
+  (Apache-2.0) on 2026-12-05: on a Framework Laptop 13 the touchpad no
+  longer wakes the laptop in a bag. Re-check it if Bluefin changes the
+  product names it matches.
 
 Universal Blue rebuilds main daily. Each base update is a potential
 behaviour shift for us, see the review cadence below.

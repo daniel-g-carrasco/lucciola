@@ -347,6 +347,16 @@ check_nonempty "usr/share/margine/phone-packages.txt" "A.4.bis"
 grep -qx 'kdeconnectd' "$ROOTFS/usr/share/margine/phone-packages.txt" 2>/dev/null || { echo "::error::A.4.bis the phone layer's list does not name kdeconnectd"; fail=1; }
 check_nonempty "usr/share/lucciola/phone/org.kde.kdeconnect.nonplasma.desktop" "A.4.bis"
 
+# A.4.hw: on a Framework Laptop 13 the touchpad does not wake the laptop in
+# a bag (Bluefin #5171), and the rule stays gated to that machine.
+WAKE_RULE=usr/lib/udev/rules.d/50-margine-framework13-wakeup.rules
+check_nonempty "$WAKE_RULE" "A.4.hw"
+if ! grep -q 'KERNEL=="i2c-PIXA\*"' "$ROOTFS/$WAKE_RULE" 2>/dev/null \
+  || ! grep -q 'ATTR{\[dmi/id\]sys_vendor}=="Framework"' "$ROOTFS/$WAKE_RULE" \
+  || ! grep -q 'ATTR{power/wakeup}="disabled"' "$ROOTFS/$WAKE_RULE"; then
+  echo "::error::A.4.hw $WAKE_RULE no longer turns off the PixArt touchpad's wakeup on Framework laptops only"; fail=1
+fi
+
 # A.5 — REMOVED (org.gnome.shell.app-grid schema does not exist in
 # GNOME 47/48; the keys we tried to set are ignored. Icon-size drift
 # between app-grid/folder is a CSS theme issue, not a gschema one).

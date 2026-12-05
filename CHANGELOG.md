@@ -7,6 +7,13 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Added (2026-12-05, upstream review)
+- **The touchpad no longer wakes a Framework Laptop 13 in a bag.** Pressure
+  on the closed lid pressed the touchpad, which woke the laptop over and
+  over. A udev rule from Bluefin turns off the touchpad's wakeup on
+  Framework Laptop 13 models only; the power button, the keyboard and
+  opening the lid still wake it.
+
 ### Fixed (2026-12-05, upstream review)
 - **VS Code installs extensions again.** Fedora 45 ships OpenSSL 4, and
   the signature check VS Code runs on every extension from the Marketplace
