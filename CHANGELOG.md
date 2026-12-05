@@ -7,6 +7,16 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Fixed (2026-12-05, upstream review)
+- **VS Code installs extensions again.** Fedora 45 ships OpenSSL 4, and
+  the signature check VS Code runs on every extension from the Marketplace
+  loads OpenSSL 3 only, so every install failed. `ujust lucciola-vscode`,
+  the VS Code switch in Lucciola System and `ujust lucciola-devmode` now
+  layer `openssl3-libs` with VS Code; the feature counts as installed only
+  with both, and removing it takes `openssl3-libs` away too unless it came
+  with the image. On a system that already has VS Code, Install again
+  adds it.
+
 ### Fixed (2026-11-28, the kernel reserve builds again)
 - **The Fedora-kernel reserve (`:fedora-kernel`) builds again.** The
   zstd fix of 2026-11-27 ran only after the CachyOS kernel install; the

@@ -28,7 +28,7 @@
 
 set -euo pipefail
 
-DEV=/usr/libexec/margine/devmode
+DEV="${LUCCIOLA_DEVMODE:-/usr/libexec/margine/devmode}"
 LAYER_REPO=/usr/libexec/margine/layer-repo
 PREINSTALL_KEEP=/usr/libexec/margine/flatpak-preinstall-keep
 DEV_GROUPS=/usr/bin/lucciola-dev-groups
@@ -50,6 +50,12 @@ AI_APP=com.jeffser.Alpaca
 # Ollama on Vulkan, and asks its users to uninstall them. Lucciola installed
 # the AMD one until 2026-10-26: removed with Alpaca, or at the next install.
 AI_OLD_PLUGINS=(com.jeffser.Alpaca.Plugins.AMD com.jeffser.Alpaca.Plugins.Ollama)
+# VS Code and OpenSSL 3: Fedora 45 ships OpenSSL 4, and VS Code's vsce-sign,
+# which checks every extension from the Marketplace, loads libssl.so.3 and
+# nothing newer, so without openssl3-libs no extension installs (Bluefin DX
+# #5188). developer-packages.txt carries both too (tests/devmode.test.sh
+# keeps the two in step).
+VSCODE_RPMS=(code openssl3-libs)
 DEVTOOLS_RPMS=(bcc bpftrace bpftop sysprof igt-gpu-tools gcc gcc-c++ make git-lfs git-credential-libsecret)
 DOCKER_RPMS=(docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin)
 VM_RPMS=(libvirt libvirt-nss qemu-kvm virt-manager virt-viewer virt-install edk2-ovmf swtpm dnsmasq
@@ -259,14 +265,22 @@ devmode_remove() {
 
 # ── vscode (the RPM alone, from Microsoft's repository) ────────────────
 vscode_status() {
-  case "$(rpm_state code)" in
+  local st
+  st="$(rpm_state "${VSCODE_RPMS[@]}")"
+  # OpenSSL 3 without VS Code (another program's, or the base's one day) is
+  # no VS Code at all.
+  [[ $st == partial && "$(rpm_state code)" == absent ]] && st=absent
+  case "$st" in
     installed) state installed "VS Code $(rpm -q --qf '%{VERSION}' code) is installed as a system package" ;;
     pending)   state pending "VS Code is layered and works after a restart" ;;
-    *)         state absent "VS Code as a system package, for extensions that run host tools" ;;
+    absent)    state absent "VS Code as a system package, for extensions that run host tools" ;;
+    *)         state partial "VS Code is there without OpenSSL 3 and cannot install extensions (Install again adds it)" ;;
   esac
 }
-vscode_install() { say "$DEV" repo; say rpm-ostree install --idempotent code; }
-vscode_remove() { uninstall_layered code; say "$DEV" repo-remove; }
+# --allow-inactive: a package the image ships one day stays requested.
+vscode_install() { say "$DEV" repo; say rpm-ostree install --idempotent --allow-inactive "${VSCODE_RPMS[@]}"; }
+# Only what is layered goes: OpenSSL 3 from the image stays.
+vscode_remove() { uninstall_layered "${VSCODE_RPMS[@]}"; say "$DEV" repo-remove; }
 
 # ── devtools (eBPF tracing, sysprof, igt, a toolchain) ─────────────────
 devtools_status() {
