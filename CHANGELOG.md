@@ -7,6 +7,15 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Changed (2026-12-05, upstream review)
+- **The monthly upstream check no longer drowns in bot commits.** It counts
+  commits by people apart from the digest and dependency bumps of
+  Universal Blue's bot, Renovate, Dependabot and GitHub Actions, and only
+  people's commits ask for a review. It also lists every commit to the
+  base's `build_files/` and `packages.json`, where a package can leave the
+  base: the removal of `kernel-tools` in 2026-11 was found only when it
+  stopped the build.
+
 ### Added (2026-12-05, upstream review)
 - **The touchpad no longer wakes a Framework Laptop 13 in a bag.** Pressure
   on the closed lid pressed the touchpad, which woke the laptop over and
