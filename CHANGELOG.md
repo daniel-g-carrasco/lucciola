@@ -41,6 +41,11 @@ stable release is cut.
   `lucciola-validate-margine-system` fails if OpenSSH's `ssh-agent.socket`
   is ever enabled for every user next to gcr's, which is Lucciola's agent,
   and warns when a session's `SSH_AUTH_SOCK` is not gcr's.
+- **libvirt's directories as Universal Blue now creates them.** Besides
+  `/var/log/libvirt`, the image creates `/var/lib/libvirt` and
+  `/var/lib/libvirt/secrets`, which libvirt on Fedora 45 needs; the boot
+  service that relabels them now runs on every system (a quick restorecon
+  of two empty directories where `ujust lucciola-vm` was never run).
 
 ### Added (2026-12-05, upstream review)
 - **The touchpad no longer wakes a Framework Laptop 13 in a bag.** Pressure

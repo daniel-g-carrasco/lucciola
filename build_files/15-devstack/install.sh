@@ -295,8 +295,11 @@ systemctl --global mask flatpak-user-update.timer >/dev/null
 # the image with Docker CE and incus, and it restarts every 30 s when
 # usermod fails. lucciola-dev-groups adds wheel users to the groups that
 # exist (libvirt after `ujust lucciola-vm`, docker after
-# `ujust lucciola-docker`), every boot. margine-libvirt-workaround only runs
-# where /var/lib/libvirt exists, i.e. once libvirt is layered.
+# `ujust lucciola-docker`), every boot. margine-libvirt-workaround relabels
+# libvirt's directories where /var/lib/libvirt exists, which since 2026-12-05
+# is everywhere: its tmpfiles create it, as Universal Blue's do (packages
+# #1469). On a system without libvirt that is a restorecon of two empty
+# directories at boot.
 if [[ -f /usr/lib/systemd/system/bluefin-dx-groups.service ]]; then
   systemctl mask bluefin-dx-groups.service
   log "masked the base's bluefin-dx-groups.service (its groups are gone)"
