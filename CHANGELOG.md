@@ -21,6 +21,13 @@ stable release is cut.
   a package the base no longer has is reported as dropped by the base,
   with the line for `expected-removals.txt` ready to paste; one the base
   still has was removed by Lucciola's own build.
+- **Cleanup after the 2026-12 upstream review.** Lucciola's own dracut
+  drop-in (`/etc/dracut.conf.d/01-margine-no-hostonly.conf`) is gone:
+  Fedora 45 already makes every initramfs generic, the build still asks for
+  it explicitly, and the build now fails if the base stops doing so.
+  Outdated comments (uupd's Flatpak step, fixed upstream in uupd 1.5.8)
+  and the base named in the upstream notes are brought up to date, and the
+  review is recorded in `docs/upstream-inspirations.md`.
 
 ### Added (2026-12-05, upstream review)
 - **The touchpad no longer wakes a Framework Laptop 13 in a bag.** Pressure

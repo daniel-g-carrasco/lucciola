@@ -127,8 +127,8 @@ rpm -e sbsigntools
 # first one that this run always replaced; 2026-10-20: written here rather
 # than in 50-branding, after the signed modules). Output goes to
 # /usr/lib/modules/<KVER>/initramfs.img, the bootc/ostree-expected path.
-# regenerate_initramfs (00-common.sh): generic (custom-kernel's
-# 01-margine-no-hostonly.conf), --add ostree (without which switch-root
+# regenerate_initramfs (00-common.sh): generic (--no-hostonly
+# --no-hostonly-cmdline), --add ostree (without which switch-root
 # fails, see custom-kernel/install.sh), zstd, and byte-reproducible (same
 # packages, same bytes, whatever the build date).
 command -v dracut >/dev/null 2>&1 || { err "dracut missing: no initramfs, no boot"; exit 1; }

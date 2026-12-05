@@ -750,22 +750,18 @@ create_mok_enroll_unit
 log "Removing transient build-only packages: ${TRANSIENT[*]}"
 dnf -y remove "${TRANSIENT[@]}" || true
 
-# Drop a dracut config to disable host-only mode for every subsequent
-# dracut invocation in this image (finalize.sh's, the build's only one,
-# and any user-triggered `rpm-ostree initramfs` post-install). Without
-# this, dracut runs in the build container — where there's no LUKS,
-# no btrfs root, no virtio-net — and bakes an initramfs that boots only
-# on hardware exactly like the build container. End users with LUKS
-# encryption (every real install) get a kernel panic at early boot:
-#   VFS: Cannot open root device "UUID=..."
-# because the crypto/dm/btrfs modules are not in the initramfs.
-mkdir -p /etc/dracut.conf.d
-cat > /etc/dracut.conf.d/01-margine-no-hostonly.conf <<'CONF'
-# Required for bootc / OCI image builds: the build environment is not
-# the deployment environment, so initramfs must be generic.
-hostonly="no"
-hostonly_cmdline="no"
-CONF
+# The initramfs must be generic: dracut runs in the build container (no
+# LUKS, no btrfs root, no virtio-net), and a host-only one boots only on
+# hardware exactly like it. Every real install, with LUKS, panicked at early
+# boot with `VFS: Cannot open root device "UUID=..."`. The build's dracut run
+# asks for it explicitly (regenerate_initramfs in 00-common.sh: --no-hostonly
+# --no-hostonly-cmdline --add ostree). A later `rpm-ostree initramfs` on an
+# installed system gets it from the base: Fedora 45's
+# /usr/lib/dracut/dracut.conf.d/20-atomic-nohostonly.conf sets hostonly=no,
+# and with hostonly off dracut never turns hostonly_cmdline on. So Lucciola's
+# own /etc/dracut.conf.d/01-margine-no-hostonly.conf, which said the same
+# thing, left on 2026-12-05 (Aurora and Bazzite dropped theirs too);
+# validate-image-rootfs.sh fails the build if the base stops saying it.
 
 # NB: we deliberately do NOT force virtio_gpu into the initramfs. It proved
 # UNNECESSARY — Plymouth renders fine in UEFI VMs via the EFI framebuffer
