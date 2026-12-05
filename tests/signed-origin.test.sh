@@ -42,5 +42,14 @@ run_case "no image reference (not a container deployment)"        ""            
 D=sha256:$(printf '%064d' 0)
 run_case "pinned to a digest (smoke-boot VM): nothing"             "ostree-unverified-registry:$R@$D"           -  0
 run_case "tag plus digest: nothing, never a digest as a tag"       "ostree-unverified-registry:$R:stable@$D"    -  0
+
+# The unit runs on every ostree or bootc system, composefs included: it
+# tests /sysroot, never /run/ostree-booted (which composefs may not write).
+UNIT="$(dirname "$HELPER")/../../lib/systemd/system/margine-signed-origin.service"
+if grep -qx 'ConditionPathIsMountPoint=/sysroot' "$UNIT" && ! grep -q '^Condition.*ostree-booted' "$UNIT"; then
+  echo "ok   the unit recognises the system by /sysroot"
+else
+  echo "FAIL the unit must test ConditionPathIsMountPoint=/sysroot, not /run/ostree-booted"; fails=$((fails+1))
+fi
 if (( fails )); then echo "$fails signed-origin case(s) failed"; exit 1; fi
 echo "all signed-origin cases passed"

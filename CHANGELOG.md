@@ -32,6 +32,10 @@ stable release is cut.
   Bluefin uses) in every workflow, instead of whatever the installer
   defaults to; Renovate proposes new versions. The signatures devices
   check are made exactly as before.
+- **The move to signature-checked updates also runs on composefs
+  systems.** `margine-signed-origin.service` recognises an ostree or bootc
+  system by `/sysroot` being mounted, as Fedora Atomic does, instead of by
+  `/run/ostree-booted`, which the composefs backend may not write.
 
 ### Added (2026-12-05, upstream review)
 - **The touchpad no longer wakes a Framework Laptop 13 in a bag.** Pressure
