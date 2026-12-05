@@ -645,6 +645,20 @@ else
   bad "gcr-ssh-agent.socket is not enabled for users (/etc/systemd/user/sockets.target.wants)"
 fi
 [[ -x /usr/libexec/gcr-ssh-agent ]] && ok "gcr-ssh-agent present" || bad "/usr/libexec/gcr-ssh-agent missing (gcr)"
+# OpenSSH's own ssh-agent.socket stays off for every user: two agents fight
+# over SSH_AUTH_SOCK, and whichever wins, keys and passphrases end up in the
+# wrong one (Aurora met it when gvfs started wanting gcr's socket, aurora#3338).
+# A preset or a package update that enables it must fail here.
+st="$(systemctl --global is-enabled ssh-agent.socket 2>/dev/null || true)"
+case "$st" in
+  enabled|enabled-runtime|static|alias|indirect|generated|transient)
+    bad "openssh's ssh-agent.socket is '$st' for every user: it competes with gcr-ssh-agent for SSH_AUTH_SOCK" ;;
+  *) ok "openssh's ssh-agent.socket is off for every user (${st:-not found})" ;;
+esac
+if (( IS_LIVE )) && [[ -n "${SSH_AUTH_SOCK:-}" ]]; then
+  [[ "${SSH_AUTH_SOCK:-}" == */gcr/ssh ]] && ok "this session's SSH agent is gcr's ($SSH_AUTH_SOCK)" \
+    || warn "this session's SSH_AUTH_SOCK is $SSH_AUTH_SOCK, not gcr's (…/gcr/ssh): another agent took over?"
+fi
 
 # ---------------------------------------------------------------------------
 hdr "6c2. Local AI models (Lucciola)"

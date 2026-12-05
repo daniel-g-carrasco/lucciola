@@ -37,6 +37,11 @@ stable release is cut.
   system by `/sysroot` being mounted, as Fedora Atomic does, instead of by
   `/run/ostree-booted`, which the composefs backend may not write.
 
+- **The system check watches for a second SSH agent.**
+  `lucciola-validate-margine-system` fails if OpenSSH's `ssh-agent.socket`
+  is ever enabled for every user next to gcr's, which is Lucciola's agent,
+  and warns when a session's `SSH_AUTH_SOCK` is not gcr's.
+
 ### Added (2026-12-05, upstream review)
 - **The touchpad no longer wakes a Framework Laptop 13 in a bag.** Pressure
   on the closed lid pressed the touchpad, which woke the laptop over and
