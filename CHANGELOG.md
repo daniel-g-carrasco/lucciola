@@ -7,6 +7,15 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Changed (2026-12-05, Umbriel moved forward)
+- **Umbriel** moves to its commit of 2026-12-05 (5f8ec1b, from edd40d5,
+  168 commits): 71 fixes, 20 features (among them title bar colours per
+  window) and performance work. One setting was renamed upstream
+  (input.mouse.scroll_wheel_step is now layout.scrolling.scroll_step);
+  Lucciola does not set it. Its portal moves too (41fd219): global
+  shortcuts keep working for restored sessions. Lucciola's two colour
+  patches carried over unchanged.
+
 ### Fixed (2026-11-28, the kernel reserve builds again)
 - **The Fedora-kernel reserve (`:fedora-kernel`) builds again.** The
   zstd fix of 2026-11-27 ran only after the CachyOS kernel install; the
