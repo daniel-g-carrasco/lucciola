@@ -5,9 +5,12 @@
 # removal passes; a line past its window fails; a line whose package is
 # still there, or already gone from both images, is a note within the
 # window; additions are reported; a malformed or future-dated line is an
-# error whatever the mode. Then the wiring in build.yml: the step runs on
+# error whatever the mode; with the base's packages, a removal says whether
+# the base dropped it and fills in the line. Then the wiring in build.yml:
+# the step runs on
 # the built image before chunking, runs on every trusted build, enforces on
-# candidate builds, and the expected-removals file is where it says.
+# candidate builds, the expected-removals file is where it says, and the
+# base's list comes from the local storage, never from a new pull.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GUARD="$ROOT/.github/scripts/package-removal-guard.py"
@@ -85,6 +88,24 @@ lists "a" "a kmod-v4l2loopback-7.3.0-cachyos1.fc45.x86_64"; expect "kmod-v4l2loo
 guard --enforce
 check "...and is expected by its module name (rc $RC)"                       [ "$RC" = 0 ]
 
+lists "a b" "a b nautilus kernel-tools"; expect "# nothing"
+printf '%s\n' a b nautilus > "$T/base"
+guard --enforce --base-packages "$T/base"
+check "with the base's packages, unexpected removals still fail (rc $RC)"   [ "$RC" = 1 ]
+check "...one the base no longer has: the base dropped it"                    says "kernel-tools is in the published image.*most likely the base dropped it"
+check "...and its line comes with the reason"                                 says "'kernel-tools 2026-10-20 dropped by the base image'"
+check "...one the base still has: this build removed it"                      says "nautilus is in the published image.*still has it: this build removed it"
+check "...and its line still asks why"                                        says "'nautilus 2026-10-20 <why>'"
+guard --enforce
+check "without the base's packages, nothing is said about whose"            bash -c "! grep -q 'the base' '$T/out'"
+lists "a" "a kmod-v4l2loopback-7.3.0-cachyos1.fc45.x86_64"; expect "# nothing"
+printf '%s\n' a kmod-v4l2loopback-7.3.4-1.cachyos1.fc45.x86_64 > "$T/base"
+guard --enforce --base-packages "$T/base"
+check "...kernel modules in the base's list count by their module"           says "still has it: this build removed it"
+lists "a" "a"; expect "# nothing"
+guard --base-packages "$T/nope"
+check "a base list that cannot be read is an error (rc $RC)"                 [ "$RC" = 2 ]
+
 lists "a" "a"; expect "nautilus"
 guard
 check "a line without a date is an error, even unenforced (rc $RC)"         [ "$RC" = 2 ]
@@ -131,6 +152,8 @@ else:
         bad.append("the guard reads build_files/expected-removals.txt and writes the step summary")
     if "podman rmi" not in run:
         bad.append("the pulled published image must be removed again (disk)")
+    if "--base-packages" in run and ("--pull=never" not in run or "steps.base.outputs.base" not in str(env.get("BASE", ""))):
+        bad.append("the base's packages come from the base this image was built FROM, already local (--pull=never)")
 print("\n".join(bad) or "build.yml wiring OK")
 sys.exit(1 if bad else 0)
 PY

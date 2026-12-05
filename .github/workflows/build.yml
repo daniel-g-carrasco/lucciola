@@ -456,12 +456,18 @@ jobs:
       # A registry that cannot be read is a warning, never a quiet pass.
       # Before the chunking, which removes the built image. The pulled
       # :candidate is 6.5 GB expanded and is removed again at once.
+      # The base this image was built FROM is already in the local storage:
+      # its `rpm -qa` (never pulled again, --pull=never) lets the guard say
+      # whether a missing package left the base or was removed by this
+      # build, and fill in the line for expected-removals.txt (2026-12-05,
+      # after kernel-tools left the base). Without it the guard still runs.
       # See .github/scripts/package-removal-guard.py.
       - name: Packages removed since the published image
         env:
           IMG: localhost/${{ env.IMAGE_NAME }}:${{ steps.metadata.outputs.version }}
           PUBLISHED: ghcr.io/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}:${{ env.CANDIDATE_TAG }}
           PUBLISH_TAG: ${{ steps.base.outputs.publish_tag }}
+          BASE: ${{ steps.base.outputs.base }}
         run: |
           set -euo pipefail
           PUBLISHED="${PUBLISHED,,}"
@@ -487,11 +493,18 @@ jobs:
           sudo podman run --rm --entrypoint /usr/bin/rpm "$PUBLISHED" -qa --qf '%{NAME}\n' | sort -u > published-packages.txt
           sudo podman rmi -f "$PUBLISHED" > /dev/null 2>&1 || true
           sudo podman run --rm --entrypoint /usr/bin/rpm "$IMG" -qa --qf '%{NAME}\n' | sort -u > new-packages.txt
+          BASE_ARGS=()
+          if sudo podman run --rm --pull=never --entrypoint /usr/bin/rpm "$BASE" -qa --qf '%{NAME}\n' 2> base.err | sort -u > base-packages.txt \
+             && [ -s base-packages.txt ]; then
+            BASE_ARGS=(--base-packages base-packages.txt)
+          else
+            echo "::notice::the base's package list is not available ($(tail -n1 base.err)): the guard cannot say whose a removal is"
+          fi
           ENFORCE=()
           [ "$PUBLISH_TAG" = "$CANDIDATE_TAG" ] && ENFORCE=(--enforce)
           rc=0
           python3 .github/scripts/package-removal-guard.py --new new-packages.txt --published published-packages.txt \
-            --expected build_files/expected-removals.txt --summary packages.md "${ENFORCE[@]}" || rc=$?
+            --expected build_files/expected-removals.txt --summary packages.md "${BASE_ARGS[@]}" "${ENFORCE[@]}" || rc=$?
           cat packages.md >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
 

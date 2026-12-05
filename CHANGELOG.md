@@ -15,6 +15,12 @@ stable release is cut.
   base's `build_files/` and `packages.json`, where a package can leave the
   base: the removal of `kernel-tools` in 2026-11 was found only when it
   stopped the build.
+- **When a package leaves the image, the build says whose removal it is.**
+  The package-removal guard reads the package list of the base the image
+  was built on (already on the build machine, nothing new is downloaded):
+  a package the base no longer has is reported as dropped by the base,
+  with the line for `expected-removals.txt` ready to paste; one the base
+  still has was removed by Lucciola's own build.
 
 ### Added (2026-12-05, upstream review)
 - **The touchpad no longer wakes a Framework Laptop 13 in a bag.** Pressure
