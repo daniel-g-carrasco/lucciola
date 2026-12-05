@@ -18,6 +18,5 @@
 # be deleted, so this file never becomes a permanent allowlist. Added
 # packages are only reported, in the step summary.
 
-graphviz-libs  2026-11-20  ImageMagick 7.1.2.36 moved its Graphviz reader to the optional ImageMagick-dot package, so the library is no longer pulled in; nothing else in the image used it
-niri  2026-11-22  the Lucciola session moved to Umbriel (built from a pinned commit, lucciola/umbriel/); niri is no longer installed
-xwayland-satellite  2026-11-22  niri needed it for X11 applications; Umbriel starts Xwayland itself
+kernel-tools  2026-12-05  dropped by the base (ublue-os/silverblue-main:45) on 2026-11-29; nothing in Lucciola uses cpupower, turbostat or the other kernel tools
+kernel-tools-libs  2026-12-05  goes with kernel-tools, dropped by the base on 2026-11-29
