@@ -58,6 +58,12 @@ stable release is cut.
   boot, as Bazzite does, so a disk that still has free space should no
   longer report "No space left on device" because all of it was handed to
   data chunks. Deduced from Bazzite's change, not measured on Lucciola.
+- **[da valutare] Lucciola's user services no longer start for the login
+  screen.** Every `margine-*` and `lucciola-*` user service and timer now
+  runs only for real users, not for greetd's own account, so a machine left
+  at the login screen no longer runs Flatpak updates, update notices or
+  the colour sync for it. Checked with systemd that the rule reaches every
+  unit; not yet watched on a machine sitting at the login screen.
 
 ### Fixed (2026-12-05, upstream review)
 - **VS Code installs extensions again.** Fedora 45 ships OpenSSL 4, and
