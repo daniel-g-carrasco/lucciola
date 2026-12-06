@@ -47,7 +47,12 @@ jobs:
         run: |
           set -euo pipefail
           python3 .github/scripts/scan-published-sboms.py --digest "$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Notify ntfy if the scan found advisories or could not finish
+      # The scan fails only on what Lucciola can act on: an RPM whose fix the
+      # distribution has published and a published image lacks (a stuck build
+      # or promotion), or a scan that could not finish. The other High and
+      # Critical matches (Go and Python code inside Fedora's packages, fixed
+      # upstream first; generic CPE matches on the kernel) go to the summary.
+      - name: Notify ntfy if a published image lacks a shipped fix, or the scan could not finish
         if: failure() && github.event_name == 'schedule'
         env:
           NTFY_URL: ${{ secrets.NTFY_TOPIC_URL }}
@@ -55,6 +60,6 @@ jobs:
         run: |
           if [[ -n "$NTFY_URL" ]]; then
             curl -fsS -o /dev/null -H "Title: Lucciola published image advisory scan" \
-              -H "Click: $RUN_URL" -d "High or Critical matches, or incomplete coverage. See the digest report." \
+              -H "Click: $RUN_URL" -d "A High or Critical fix the distribution has shipped is missing from a published image, or the scan could not finish. See the digest report." \
               "$NTFY_URL" || echo "ntfy delivery failed"
           fi
