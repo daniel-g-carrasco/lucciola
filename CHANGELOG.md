@@ -7,6 +7,13 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Fixed (2026-12-06, build queue)
+- **The weekly build no longer cancels the build of a merge.** GitHub starts
+  the Sunday schedule hours late, and when it fell during the build of a
+  merge it cancelled it and started over, an hour later. Now only a newer
+  merge cancels a build in progress; the weekly build and the builds
+  started by hand or by the base watch wait their turn.
+
 ### Changed (2026-12-06, security review)
 - **LLMNR is off.** systemd-resolved no longer listens on port 5355 or asks
   the local network to resolve names the DNS does not know, which on a
