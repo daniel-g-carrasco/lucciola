@@ -20,3 +20,4 @@
 
 kernel-tools  2026-12-05  dropped by the base (ublue-os/silverblue-main:45) on 2026-11-29; nothing in Lucciola uses cpupower, turbostat or the other kernel tools
 kernel-tools-libs  2026-12-05  goes with kernel-tools, dropped by the base on 2026-11-29
+scx-tools-git  2026-12-05  renamed to scx-tools (1.2.0, stable) in the kernel-cachyos-addons COPR; scx_loader and scxctl, which the scheduler page uses, come with scx-tools

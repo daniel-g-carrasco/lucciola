@@ -16,10 +16,10 @@ A gamma ramp alone keeps the encoded sRGB path.
  2 files changed, 8 insertions(+), 4 deletions(-)
 
 diff --git a/docs/user/display-features.md b/docs/user/display-features.md
-index 085eddc6..fba668eb 100644
+index b44b892e..cdf05373 100644
 --- a/docs/user/display-features.md
 +++ b/docs/user/display-features.md
-@@ -128,7 +128,7 @@ hdr = "on"
+@@ -132,7 +132,7 @@ hdr = "on"
  sdr_transfer = "srgb"
  ```
  
@@ -29,10 +29,10 @@ index 085eddc6..fba668eb 100644
  `sdr_white` can also be selected for one running output without editing the configuration:
  
 diff --git a/umbrielfx/render/fx_renderer/fx_pass.c b/umbrielfx/render/fx_renderer/fx_pass.c
-index 5fac188e..0bd617f2 100644
+index 1aa02fbd..7e26c693 100644
 --- a/umbrielfx/render/fx_renderer/fx_pass.c
 +++ b/umbrielfx/render/fx_renderer/fx_pass.c
-@@ -3400,9 +3400,13 @@ struct fx_gles_render_pass* fx_begin_buffer_pass(
+@@ -3817,9 +3817,13 @@ struct fx_gles_render_pass* fx_begin_buffer_pass(
        return NULL;
      }
      // The supplied transform's EOTF stage says how the frame is written, not

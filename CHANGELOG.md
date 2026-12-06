@@ -7,6 +7,15 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Changed (2026-12-05, Umbriel moved forward)
+- **Umbriel** moves to its commit of 2026-12-05 (5f8ec1b, from edd40d5,
+  168 commits): 71 fixes, 20 features (among them title bar colours per
+  window) and performance work. One setting was renamed upstream
+  (input.mouse.scroll_wheel_step is now layout.scrolling.scroll_step);
+  Lucciola does not set it. Its portal moves too (41fd219): global
+  shortcuts keep working for restored sessions. Lucciola's two colour
+  patches carried over unchanged.
+
 ### Changed (2026-12-05, upstream review)
 - **The monthly upstream check no longer drowns in bot commits.** It counts
   commits by people apart from the digest and dependency bumps of
