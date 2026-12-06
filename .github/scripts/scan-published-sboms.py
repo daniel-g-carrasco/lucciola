@@ -76,16 +76,108 @@ def fetch_sbom(digest, dest):
     raise RuntimeError(f"no valid signed SPDX inventory for {ref}: {'; '.join(errors) or 'no referrer'}")
 
 
+def rpmvercmp(a, b):
+    """rpm's version segment comparison (rpmvercmp in rpmio), for one of
+    epoch-less version or release strings: -1, 0 or 1."""
+    if a == b:
+        return 0
+    i = j = 0
+
+    def alnum(c):
+        return c.isascii() and c.isalnum()
+
+    while i < len(a) or j < len(b):
+        while i < len(a) and not alnum(a[i]) and a[i] not in "~^":
+            i += 1
+        while j < len(b) and not alnum(b[j]) and b[j] not in "~^":
+            j += 1
+        if (i < len(a) and a[i] == "~") or (j < len(b) and b[j] == "~"):
+            if not (i < len(a) and a[i] == "~"):
+                return 1
+            if not (j < len(b) and b[j] == "~"):
+                return -1
+            i, j = i + 1, j + 1
+            continue
+        if (i < len(a) and a[i] == "^") or (j < len(b) and b[j] == "^"):
+            if i >= len(a):
+                return -1
+            if j >= len(b):
+                return 1
+            if a[i] != "^":
+                return 1
+            if b[j] != "^":
+                return -1
+            i, j = i + 1, j + 1
+            continue
+        if i >= len(a) or j >= len(b):
+            break
+        numeric = a[i].isdigit()
+        same = (lambda c: c.isascii() and c.isdigit()) if numeric else (lambda c: c.isascii() and c.isalpha())
+        si, sj = i, j
+        while i < len(a) and same(a[i]):
+            i += 1
+        while j < len(b) and same(b[j]):
+            j += 1
+        one, two = a[si:i], b[sj:j]
+        if not two:
+            return 1 if numeric else -1
+        if numeric:
+            one, two = one.lstrip("0"), two.lstrip("0")
+            if len(one) != len(two):
+                return 1 if len(one) > len(two) else -1
+        if one != two:
+            return 1 if one > two else -1
+    if i >= len(a) and j >= len(b):
+        return 0
+    return 1 if i < len(a) else -1
+
+
+def evr(text):
+    """[epoch:]version[-release] -> (epoch, version, release)."""
+    epoch, _, rest = text.rpartition(":")
+    version, _, release = rest.partition("-")
+    return int(epoch or 0), version, release
+
+
+def newer(fixed, installed):
+    """Whether the RPM EVR `fixed` is newer than `installed`, as dnf sees it."""
+    (e1, v1, r1), (e2, v2, r2) = evr(fixed), evr(installed)
+    if e1 != e2:
+        return e1 > e2
+    return rpmvercmp(v1, v2) > 0 or (rpmvercmp(v1, v2) == 0 and bool(r1 and r2) and rpmvercmp(r1, r2) > 0)
+
+
 def high_advisories(data):
-    found = set()
+    """Grype's High and Critical matches, in two lists.
+
+    actionable: RPMs for which the distribution has published a build that
+    fixes the advisory and the image does not carry it (installed older than
+    the fix, epoch included). That means the image is behind its repositories:
+    a build that stopped, a promotion held back, a pinned package.
+    other: every other High or Critical match, by package: Go modules and
+    Python packages inside distribution RPMs, fixed upstream but not yet in a
+    distribution build; matches without a distribution fix; matches by a
+    generic CPE (the kernel). Those follow the distribution's cadence, and
+    are reported without failing the scan.
+    """
+    actionable, other = set(), {}
     for match in data["matches"]:
-        vulnerability = match["vulnerability"]
+        vulnerability, artifact = match["vulnerability"], match.get("artifact", {})
         severity, advisory = vulnerability["severity"], vulnerability["id"]
-        if severity in {"Critical", "High"}:
-            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:+-]*", advisory):
-                raise ValueError("invalid advisory identifier in Grype report")
-            found.add((severity, advisory))
-    return sorted(found)
+        if severity not in {"Critical", "High"}:
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:+-]*", advisory):
+            raise ValueError("invalid advisory identifier in Grype report")
+        name, installed = artifact.get("name", "?"), artifact.get("version", "")
+        fix = vulnerability.get("fix") or {}
+        fixes = [v for v in fix.get("versions") or [] if newer(v, installed)] if (
+            artifact.get("type") == "rpm" and fix.get("state") == "fixed"
+            and str(vulnerability.get("namespace", "")).startswith(("fedora:", "redhat:"))) else []
+        if fixes:
+            actionable.add((severity, advisory, name, installed, fixes[0]))
+        else:
+            other.setdefault(name, set()).add((severity, advisory))
+    return sorted(actionable), other
 
 
 def main():
@@ -111,17 +203,29 @@ def main():
             with tempfile.TemporaryDirectory() as work:
                 sbom = Path(work) / "sbom.spdx.json"
                 fetch_sbom(digest, sbom)
-                advisories = high_advisories(read_json("grype", f"sbom:{sbom}", "-o", "json"))
+                actionable, other = high_advisories(read_json("grype", f"sbom:{sbom}", "-o", "json"))
         except (RuntimeError, ValueError, KeyError, subprocess.TimeoutExpired) as exc:
             print(f"No scan verdict: {exc}")
             failed = True
             continue
-        if advisories:
-            failed = True
-            for severity, advisory in advisories:
-                print(f"- {severity}: {advisory}")
+        # A dated tag the channel has moved past is a rollback point: newer
+        # fixes are expected to be missing there, and the current image is
+        # what counts. A requested digest counts as asked.
+        current = bool(args.digest) or any(tag in ("stable", reserve) for tag in tags)
+        if actionable:
+            failed = failed or current
+            print("Fixed in the distribution, not in this image" + (
+                " (rebuild, or find what holds the update back):" if current
+                else " (superseded by the channel's current image, reported only):"))
+            for severity, advisory, name, installed, fixed in actionable:
+                print(f"- {severity}: {advisory} in {name} {installed} (fixed in {fixed})")
         else:
-            print("No High or Critical matches in Grype's database.")
+            print("No High or Critical advisory that the distribution has fixed and this image lacks.")
+        if other:
+            count = sum(len(found) for found in other.values())
+            by_package = sorted(other.items(), key=lambda item: (-len(item[1]), item[0]))
+            print(f"\nOther High or Critical matches, following the distribution's cadence ({count}):")
+            print(", ".join(f"{name} ({len(found)})" for name, found in by_package))
     return int(failed)
 
 
