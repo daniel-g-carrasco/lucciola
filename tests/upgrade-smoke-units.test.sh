@@ -3,7 +3,8 @@
 # failed_unit_names): the names it hands to journalctl come from the text
 # the serial console captured, so only real unit names may pass, never a
 # prompt, an echo or a shell fragment; and the smoke dumps each failed
-# unit's journal, with bootupctl status for the bootloader update.
+# unit's journal, with bootupctl status for the bootloader update. Also the
+# package it layers: one package name, given to rpm-ostree with no `--`.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SMOKE="$ROOT/.github/scripts/upgrade-smoke.py"
@@ -38,6 +39,16 @@ with tempfile.TemporaryDirectory() as tmp:
     docker[repo] = [{"type": "sigstoreSigned", "keyPath": str(key)}]
     policy.write_text(json.dumps(rules))
     print(subprocess.check_output(command, text=True).strip())
+
+print(" ".join(n for n in ("cowsay", "steam", "gcc-c++", "python3.14", "-y", "--", "a b", "x;reboot", "")
+               if m.LAYER_NAME.fullmatch(n)))
+
+partial = "  x FAIL: rpm-layered lutris MISSING - gaming-layer install was partial; re-run 'ujust lucciola-gaming-native'"
+other = "  x FAIL: uupd.timer is not enabled"
+print(m.partial_gaming_only(f"{partial}\n{partial}\n  ! WARN: goverlay not on PATH\nx 2 CHECK(S) FAILED (1 warnings)."),
+      m.partial_gaming_only(f"{partial}\n{other}\nx 2 CHECK(S) FAILED (0 warnings)."),
+      m.partial_gaming_only(f"{partial}\nx 30 CHECK(S) FAILED (0 warnings)."),
+      m.partial_gaming_only("ok Lucciola acceptance test PASSED (0 warnings)."))
 PY
 )"
 fails=0
@@ -46,6 +57,15 @@ check "real unit names pass, prompts and shell fragments do not" "$(sed -n 1p <<
 check "an empty listing names nothing" "$(sed -n 2p <<<"$out")" "0"
 check "a catch-all policy cannot prove a signed upgrade" "$(sed -n 3p <<<"$out")" "1"
 check "a repository-scoped signature policy is accepted" "$(sed -n 4p <<<"$out")" "SCOPE=sigstoreSigned"
+check "--layer takes one package name, never an option or a shell fragment" "$(sed -n 5p <<<"$out")" "cowsay steam gcc-c++ python3.14"
+check "only a partial gaming layer, fully listed, counts as the steam cell's expected report" "$(sed -n 6p <<<"$out")" "True False False False"
+# rpm-ostree reads `--` as the end of its options and then finds no
+# PACKAGE: both layered cells failed that way from 2026-11-26 to 2026-12-06.
+if grep -qF 'rpm-ostree install -y --idempotent {shlex.quote(a.layer)}' "$SMOKE" && ! grep -q 'rpm-ostree install[^"]* -- ' "$SMOKE"; then
+  echo "ok   the layer is installed as rpm-ostree's argument, with no -- before it"
+else
+  echo "FAIL the layering command changed: rpm-ostree install must get the package with no -- before it"; fails=$((fails+1))
+fi
 if grep -q 'journalctl -b -u {unit} -o cat --no-pager' "$SMOKE" && grep -q 'bootupctl status' "$SMOKE"; then
   echo "ok   the smoke dumps each failed unit's journal, and bootupctl status"
 else

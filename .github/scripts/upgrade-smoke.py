@@ -40,6 +40,8 @@ PROMPT = "MPROMPT> "
 ESCAPES = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]|\r")
 GAMING_LIST = "/usr/share/margine/gaming-native-packages.txt"
 PHONE_LIST = "/usr/share/margine/phone-packages.txt"
+# What --layer accepts: one RPM package name (see main()).
+LAYER_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
 
 
 def keep_status(cmd, lines):
@@ -80,13 +82,28 @@ else:
     return "python3 -c " + shlex.quote(f"exec({script!r})") + " " + shlex.quote(repo)
 
 
+def partial_gaming_only(report):
+    """Whether every FAIL in the validator's report (its FAIL lines and the
+    summary, as the smoke captures them) is the gaming layer being partial,
+    and the report shows all of them: the counted failures must match the
+    FAIL lines, so a report cut short never passes."""
+    fails = [line for line in report.splitlines() if "FAIL: " in line]
+    total = re.search(r"(\d+) CHECK\(S\) FAILED", report)
+    return (bool(fails) and total is not None and int(total.group(1)) == len(fails)
+            and all("gaming-layer install was partial" in line for line in fails))
+
+
 def gaming_dry_run(sudo, lst=GAMING_LIST):
     """Guest shell for the gaming-native dry run on the new deployment: the
     list is required (the image ships it, and `ujust lucciola-gaming-native`
-    reads it), and the verdict is rpm-ostree's exit status."""
+    reads it), and the verdict is rpm-ostree's exit status. --idempotent as
+    the recipe installs (lucciola/feature): on a machine that already has
+    part of the list layered (the steam cell) a plain dry run stops at
+    "Package/capability 'steam' is already requested", which the recipe
+    never meets."""
     pkgs = f"$(grep -vE '^[[:space:]]*(#|$)' {lst})"
     return (f"if [ -n \"{pkgs}\" ]; then "
-            + keep_status(sudo + f"timeout 600 rpm-ostree install --dry-run {pkgs}", 4)
+            + keep_status(sudo + f"timeout 600 rpm-ostree install --dry-run --idempotent {pkgs}", 4)
             + f"; else echo 'no gaming package list at {lst}'; false; fi")
 
 
@@ -188,6 +205,13 @@ def main():
     a = ap.parse_args()
     if not a.password:
         raise SystemExit("UPGRADE_PASSWORD not set")
+    # The layer comes from a dispatch input and reaches a shell on the
+    # guest. A package name, nothing else: no option, no second word. Not
+    # with `--` before it either: rpm-ostree takes `--` as the end of its
+    # own options and then reports no PACKAGE at all, which broke both
+    # layered cells from 2026-11-26 to 2026-12-06.
+    if a.layer and not LAYER_NAME.fullmatch(a.layer):
+        raise SystemExit(f"--layer must be one package name, got {a.layer!r}")
 
     serial_path = os.path.abspath("serial.sock")
     if os.path.exists(serial_path):
@@ -277,7 +301,7 @@ def main():
         capture(sudo + "sed -i 's/^enabled=1$/enabled=0/' /etc/yum.repos.d/fedora-cisco-openh264.repo 2>/dev/null; true", 60)
         rc, out = None, None
         for attempt in range(1, 4):
-            rc, out = capture(keep_status(sudo + f"rpm-ostree install -y --idempotent -- {shlex.quote(a.layer)}", 5), 1200)
+            rc, out = capture(keep_status(sudo + f"rpm-ostree install -y --idempotent {shlex.quote(a.layer)}", 5), 1200)
             if rc == 0:
                 break
             say(f"layering attempt {attempt} failed (rc {rc}): {(out or '').strip()[-400:]}")
@@ -388,7 +412,7 @@ def main():
         rc, log = capture(sudo + "journalctl -b -u greetd.service -o cat --no-pager | tail -8", 60)
         fail("Noctalia Greeter is not running as greetd after the upgrade; greetd log: " + (log or "").strip().replace("\n", " | ")[-400:])
     if a.layer:
-        rc, out = capture(f"rpm -q {a.layer}", 60)
+        rc, out = capture(f"rpm -q {shlex.quote(a.layer)}", 60)
         if rc != 0:
             fail(f"layered package {a.layer} did not survive the rebase")
         else:
@@ -426,6 +450,15 @@ def main():
         fail("the phone layer does not resolve on the new deployment")
     rc, out = capture(sudo + "MARGINE_VALIDATE_CONTEXT=live lucciola-validate-margine-system 2>&1 | grep -E 'FAIL|PASSED|FAILED|WARN' | tail -25", 900)
     say("validator:\n" + (out or ""))
+    if out and "PASSED" not in out and a.layer and partial_gaming_only(out):
+        # The steam cell layers steam alone, and the validator rightly calls
+        # that a partial gaming layer (steam as an RPM only comes from the
+        # native recipe, which brings the rest). That is the cell's design,
+        # not a fault of the upgrade; any other FAIL still counts.
+        rc, _ = capture(f"grep -qx {shlex.quote(a.layer)} {GAMING_LIST}", 60)
+        if rc == 0:
+            say(f"validator: only the gaming layer is reported partial, as expected with {a.layer} layered alone")
+            out = "PASSED"
     if not out or "PASSED" not in out:
         fail("lucciola-validate-margine-system did not pass")
     rc, out = capture("journalctl -b -p err --no-pager 2>/dev/null | tail -15", 60)
