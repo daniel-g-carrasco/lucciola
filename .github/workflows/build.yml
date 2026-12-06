@@ -119,9 +119,17 @@ env:
 # level; every job below declares exactly what it needs.
 permissions: {}
 
+# Only a push cancels the build in progress: it carries newer content, so
+# the older build is superseded. The weekly schedule and a dispatch (base
+# watch, a trial chunker or base) queue behind it instead. GitHub starts
+# the Sunday 04:00 UTC schedule hours late (between 11:00 and 13:00 UTC
+# in 2026-11 and 2026-12), and on 2026-12-06 it cancelled the build of a
+# merge 68 minutes in; the auto-retry then revived that build, which
+# re-entered the group and was cancelled again. A queued run that a later
+# run replaces is cancelled by GitHub as before.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref || github.run_id }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   build_push:
