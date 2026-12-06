@@ -21,14 +21,14 @@ go stale silently.
 
 | Upstream | Role for Margine | Derivation level | Files / patterns of ours | Last reviewed |
 | --- | --- | --- | --- | --- |
-| [Universal Blue main](https://github.com/ublue-os/main) (`silverblue-main`) | The `FROM` base of every Margine image since 2026-10-11 ([Bluefin DX](https://github.com/ublue-os/bluefin) from May to October 2026); we ship as their image + our delta | **Infrastructure** (we build on top, not from) | the entire image stack inherits; `zz1-margine.gschema.override` is a layered companion to their `zz0-bluefin-modifications.gschema.override` | 2026-11-10 |
-| [Origami Linux](https://gitlab.com/origami-linux/images) | Custom-kernel signing pipeline (CachyOS via COPR + MOK signing + first-boot enrollment) | **Direct code derivation** | `margine-image/build_files/custom-kernel/install.sh` | 2026-11-10 |
-| [MorrOS](https://github.com/morrolinux/morros) (by Morrolinux) | The "personal distro = fork the Universal Blue image-template + small delta" pattern; pragmatic Italian-community example | **Architectural inspiration** | overall repo shape (margine-image fork of `ublue-os/image-template`, `build_files/build.sh` as the single delta script) | 2026-11-10 |
-| [Universal Blue image-template](https://github.com/ublue-os/image-template) | The starting scaffold for `margine-image` (Containerfile + GH Actions structure) | **Initial fork** | `margine-image/Containerfile`, `margine-image/.github/workflows/build.yml` (heavily modified since) | 2026-11-10 |
+| [Universal Blue main](https://github.com/ublue-os/main) (`silverblue-main`) | The `FROM` base of every Margine image since 2026-10-11 ([Bluefin DX](https://github.com/ublue-os/bluefin) from May to October 2026); we ship as their image + our delta | **Infrastructure** (we build on top, not from) | the entire image stack inherits; `zz1-margine.gschema.override` is a layered companion to their `zz0-bluefin-modifications.gschema.override` | 2026-12-05 |
+| [Origami Linux](https://gitlab.com/origami-linux/images) | Custom-kernel signing pipeline (CachyOS via COPR + MOK signing + first-boot enrollment) | **Direct code derivation** | `margine-image/build_files/custom-kernel/install.sh` | 2026-12-05 |
+| [MorrOS](https://github.com/morrolinux/morros) (by Morrolinux) | The "personal distro = fork the Universal Blue image-template + small delta" pattern; pragmatic Italian-community example | **Architectural inspiration** | overall repo shape (margine-image fork of `ublue-os/image-template`, `build_files/build.sh` as the single delta script) | 2026-12-05 |
+| [Universal Blue image-template](https://github.com/ublue-os/image-template) | The starting scaffold for `margine-image` (Containerfile + GH Actions structure) | **Initial fork** | `margine-image/Containerfile`, `margine-image/.github/workflows/build.yml` (heavily modified since) | 2026-12-05 |
 | [hhd-dev/rechunk](https://github.com/hhd-dev/rechunk) | Post-build re-commit of the OCI image into ostree-canonical form; the GH Action we used until the chunker switch (rpm-ostree, then chunkah on 2026-08-31). Declared end of life and archived on 2026-10-13; its README now points everyone else to chunkah | **Former GH Action consumer** (off the watch list since 2026-11-10: an archived repository cannot move) | none since 2026-08; history in the "Chunker" note below | 2026-11-10 |
-| [Bazzite](https://github.com/ublue-os/bazzite) | Reference for the *opt-in* gaming layer (their package set + tool choices), not a base | **Reference only** (no code copied) | `60-custom.just` recipe `margine-gaming` (curated subset of Bazzite's bake) | 2026-11-10 |
-| [coreos/chunkah](https://github.com/coreos/chunkah) | The chunker behind every `:stable` and `:lts` image since 2026-08-31: content-based layers planned from the rpmdb, no `--previous-build` needed | **Tool consumer** (pinned by tag and digest: v0.6.0, v0.7.0 from #441, v0.7.1 since 2026-10) | step `Chunk the image` in `build.yml` / `build-lts.yml`; `99-cleanup.sh` mtime normalisation (works around chunkah#160) | 2026-11-10 |
-| [RakuOS](https://gitlab.com/rakuos) (canonical on GitLab; the GitHub org is a stale mirror) | Closest cousin: Fedora bootc minimal (was `base-atomic` until 2026-09-13; on Fedora 45 since 2026-11-03) + CachyOS kernel + MOK-signed modules + chunkah at build time + persistent dnf overlay ("hybrid atomic"); GNOME/KDE/COSMIC/Niri editions, x86-64-v3/v4 builds | **Reference only** (no code copied) | none; watched for how they handle Secure Boot, the v3/v4 split (our #382) and the overlay model | 2026-11-10 |
+| [Bazzite](https://github.com/ublue-os/bazzite) | Reference for the *opt-in* gaming layer (their package set + tool choices), not a base | **Reference only** (no code copied) | `60-custom.just` recipe `margine-gaming` (curated subset of Bazzite's bake) | 2026-12-05 |
+| [coreos/chunkah](https://github.com/coreos/chunkah) | The chunker behind every `:stable` and `:lts` image since 2026-08-31: content-based layers planned from the rpmdb, no `--previous-build` needed | **Tool consumer** (pinned by tag and digest: v0.6.0, v0.7.0 from #441, v0.7.1 since 2026-10) | step `Chunk the image` in `build.yml` / `build-lts.yml`; `99-cleanup.sh` mtime normalisation (works around chunkah#160) | 2026-12-05 |
+| [RakuOS](https://gitlab.com/rakuos) (canonical on GitLab; the GitHub org is a stale mirror) | Closest cousin: Fedora bootc minimal (was `base-atomic` until 2026-09-13; on Fedora 45 since 2026-11-03) + CachyOS kernel + MOK-signed modules + chunkah at build time + persistent dnf overlay ("hybrid atomic"); GNOME/KDE/COSMIC/Niri editions, x86-64-v3/v4 builds | **Reference only** (no code copied) | none; watched for how they handle Secure Boot, the v3/v4 split (our #382) and the overlay model | 2026-12-05 |
 
 ---
 
@@ -129,7 +129,7 @@ We follow the same recipe in `margine-image`:
 
 | MorrOS pattern | Margine implementation |
 | --- | --- |
-| `Containerfile` based on `FROM ghcr.io/ublue-os/<base>:<tag>` + `RUN /ctx/build.sh` | Identical structure, with `silverblue-main:44` as the base (`bluefin-dx:stable` until 2026-10-11) |
+| `Containerfile` based on `FROM ghcr.io/ublue-os/<base>:<tag>` + `RUN /ctx/build.sh` | Identical structure, with `silverblue-main:45` as the base (`bluefin-dx:stable` until 2026-10-11) |
 | Single `build_files/build.sh` script doing all delta work (preinstall flatpaks, gschema overrides, configure user-state helpers) | Same pattern; our `build.sh` is structured into numbered sections (`0. OS identity`, `1. Flatpaks`, `2. GNOME defaults`, `3. configure-* helpers`, `4. visual branding`, `5. ujust recipes`) |
 | GH Actions workflow forked from the image-template, customised for cosign signing + nightly + PR builds | Same shape; we added Layer A image-internals inspection and (now) rechunk |
 | Honest scope (personal distro, not a "Linux for everyone" project) | Margine is explicitly a personal Fedora Atomic workstation — see `docs/00-goals.md` |
@@ -183,6 +183,11 @@ Specific patterns we follow:
   unchanged, installing uupd from the `ublue-os/packages` COPR when the
   base lacks it (we explicitly do NOT ship our own, see ADR 0005 and the
   superseded `scripts/update-all` in margine-fedora-atomic).
+- `/usr/lib/udev/rules.d/50-margine-framework13-wakeup.rules` is
+  Bluefin's rule from ublue-os/bluefin#5171 (a778ad621), copied unchanged
+  (Apache-2.0) on 2026-12-05: on a Framework Laptop 13 the touchpad no
+  longer wakes the laptop in a bag. Re-check it if Bluefin changes the
+  product names it matches.
 
 Universal Blue rebuilds main daily. Each base update is a potential
 behaviour shift for us, see the review cadence below.
@@ -292,6 +297,72 @@ opens an issue when something moved.
 ---
 
 ## Review log
+
+### 2026-12-05 (issue #109)
+
+Window: 2026-11-01 to 2026-12-05. Checked against the repositories and,
+where it says so, the reference laptop (`lucciola.20261126`, kernel
+7.3.6-2.cachyos1). The base moved little where it matters: 114 commits in
+ublue-os/main, 4 by people, and one of them stopped our build for a week.
+
+- **The base dropped `kernel-tools` and `kernel-tools-libs`** (main#3157,
+  2026-11-29) and empties `/usr/lib/modules` before its own kernel goes
+  in. The package-removal guard stopped every main build from then on.
+  Nothing in Lucciola uses `cpupower` or `turbostat`; the two lines went
+  into `expected-removals.txt` in #111. What we learned went into the
+  tools: the upstream checker now counts bot commits apart and lists every
+  commit to the base's `build_files/` and `packages.json`, and the guard
+  says whether a missing package left the base or our build.
+
+Adopted:
+
+- `openssl3-libs` with VS Code (Bluefin #5188): Fedora 45 has OpenSSL 4,
+  VS Code's `vsce-sign` loads `libssl.so.3` only (read in the binary on
+  the laptop), so no extension installed.
+- Bluefin's udev rule that keeps the touchpad from waking a Framework
+  Laptop 13 (Bluefin #5171), unchanged; the laptop's touchpad had wakeup
+  enabled. Credited under "The base" above.
+- `cosign-release` pinned in the workflows (Bluefin #5261), at Bluefin's
+  v3.1.6; the classic signature devices verify is unchanged.
+- `margine-signed-origin.service` recognises an ostree system by
+  `/sysroot` being a mount point, as Fedora Atomic and Aurora do (Aurora
+  #3152): with composefs `/run/ostree-booted` can be missing.
+- A check that openssh's `ssh-agent.socket` stays off for everyone: gvfs
+  now wants `gcr-ssh-agent.socket` and Aurora met two agents fighting over
+  `SSH_AUTH_SOCK` (Aurora #3338). gcr is our agent; we do not copy
+  Aurora's mask of it.
+- libvirt's directories as `ublue-os-libvirt-workarounds` now creates them
+  (packages #1469).
+- Our dracut drop-in left: Fedora 45 says `hostonly=no` itself, as Aurora
+  (#3151) and Bazzite (#6277) found. The build keeps its explicit flags,
+  and the rootfs validator checks the base still says it.
+- Two proposals, each in a commit of its own because they are deduced, not
+  measured: btrfs dynamic reclaim (Bazzite #6298, marked FIXME there), and
+  our user units kept out of the greeter's session (Bazzite 5c3b32c5c,
+  Bluefin #5137; follow-up 3 of 2026-11).
+
+Left out, and why:
+
+- `pam_oo7` in `/etc/pam.d/passwd` (follow-up 1 of 2026-11): main#3086 adds
+  it for silverblue images and is still open; we inherit it when it lands.
+- uupd 1.5.9 holds sleep and the lid switch while it updates (uupd #244,
+  #247): to be tried on the laptop with the first image that carries it,
+  before deciding anything.
+- Easy Anti-Cheat v2 (Bazzite #6481): it wants a kernel signed by a
+  well-known key, which a CachyOS kernel signed with our MOK is not. A
+  choice, not a fix.
+- Clearing the text consoles at shutdown (Bluefin #5246) and
+  `xdg-native-messaging-proxy` (Bluefin #5144): minor, each needs a test
+  on greetd first.
+- Not ours: the Laptop 16 panel replay fix, `mcelog` on AMD (the unit
+  already skips), fstrim of `/sysroot` (one btrfs here), Homebrew tap
+  trust, the retired Universal Blue kernel key, distrobox, NVIDIA.
+- Already ours before upstream got there: zstd aligned with libzstd before
+  dracut, TPM2 bound to PCR 7, the classic cosign signature, `--prune
+  /run/` in chunkah, Plymouth's kargs in `kargs.d`, `user.component`
+  xattrs, SHA-pinned actions.
+
+No change was required in the derivations this document records.
 
 ### 2026-11-10 (issue #70)
 

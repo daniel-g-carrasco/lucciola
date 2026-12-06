@@ -16,6 +16,74 @@ stable release is cut.
   shortcuts keep working for restored sessions. Lucciola's two colour
   patches carried over unchanged.
 
+### Changed (2026-12-05, upstream review)
+- **The monthly upstream check no longer drowns in bot commits.** It counts
+  commits by people apart from the digest and dependency bumps of
+  Universal Blue's bot, Renovate, Dependabot and GitHub Actions, and only
+  people's commits ask for a review. It also lists every commit to the
+  base's `build_files/` and `packages.json`, where a package can leave the
+  base: the removal of `kernel-tools` in 2026-11 was found only when it
+  stopped the build.
+- **When a package leaves the image, the build says whose removal it is.**
+  The package-removal guard reads the package list of the base the image
+  was built on (already on the build machine, nothing new is downloaded):
+  a package the base no longer has is reported as dropped by the base,
+  with the line for `expected-removals.txt` ready to paste; one the base
+  still has was removed by Lucciola's own build.
+- **Cleanup after the 2026-12 upstream review.** Lucciola's own dracut
+  drop-in (`/etc/dracut.conf.d/01-margine-no-hostonly.conf`) is gone:
+  Fedora 45 already makes every initramfs generic, the build still asks for
+  it explicitly, and the build now fails if the base stops doing so.
+  Outdated comments (uupd's Flatpak step, fixed upstream in uupd 1.5.8)
+  and the base named in the upstream notes are brought up to date, and the
+  review is recorded in `docs/upstream-inspirations.md`.
+- **The cosign that signs and verifies images is pinned** (v3.1.6, as
+  Bluefin uses) in every workflow, instead of whatever the installer
+  defaults to; Renovate proposes new versions. The signatures devices
+  check are made exactly as before.
+- **The move to signature-checked updates also runs on composefs
+  systems.** `margine-signed-origin.service` recognises an ostree or bootc
+  system by `/sysroot` being mounted, as Fedora Atomic does, instead of by
+  `/run/ostree-booted`, which the composefs backend may not write.
+
+- **The system check watches for a second SSH agent.**
+  `lucciola-validate-margine-system` fails if OpenSSH's `ssh-agent.socket`
+  is ever enabled for every user next to gcr's, which is Lucciola's agent,
+  and warns when a session's `SSH_AUTH_SOCK` is not gcr's.
+- **libvirt's directories as Universal Blue now creates them.** Besides
+  `/var/log/libvirt`, the image creates `/var/lib/libvirt` and
+  `/var/lib/libvirt/secrets`, which libvirt on Fedora 45 needs; the boot
+  service that relabels them now runs on every system (a quick restorecon
+  of two empty directories where `ujust lucciola-vm` was never run).
+
+### Added (2026-12-05, upstream review)
+- **The touchpad no longer wakes a Framework Laptop 13 in a bag.** Pressure
+  on the closed lid pressed the touchpad, which woke the laptop over and
+  over. A udev rule from Bluefin turns off the touchpad's wakeup on
+  Framework Laptop 13 models only; the power button, the keyboard and
+  opening the lid still wake it.
+- **[da valutare] Btrfs gives back mostly empty data space on its own.**
+  Dynamic and periodic reclaim of data block groups are switched on at
+  boot, as Bazzite does, so a disk that still has free space should no
+  longer report "No space left on device" because all of it was handed to
+  data chunks. Deduced from Bazzite's change, not measured on Lucciola.
+- **[da valutare] Lucciola's user services no longer start for the login
+  screen.** Every `margine-*` and `lucciola-*` user service and timer now
+  runs only for real users, not for greetd's own account, so a machine left
+  at the login screen no longer runs Flatpak updates, update notices or
+  the colour sync for it. Checked with systemd that the rule reaches every
+  unit; not yet watched on a machine sitting at the login screen.
+
+### Fixed (2026-12-05, upstream review)
+- **VS Code installs extensions again.** Fedora 45 ships OpenSSL 4, and
+  the signature check VS Code runs on every extension from the Marketplace
+  loads OpenSSL 3 only, so every install failed. `ujust lucciola-vscode`,
+  the VS Code switch in Lucciola System and `ujust lucciola-devmode` now
+  layer `openssl3-libs` with VS Code; the feature counts as installed only
+  with both, and removing it takes `openssl3-libs` away too unless it came
+  with the image. On a system that already has VS Code, Install again
+  adds it.
+
 ### Fixed (2026-11-28, the kernel reserve builds again)
 - **The Fedora-kernel reserve (`:fedora-kernel`) builds again.** The
   zstd fix of 2026-11-27 ran only after the CachyOS kernel install; the

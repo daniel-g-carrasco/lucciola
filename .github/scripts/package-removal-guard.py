@@ -2,7 +2,8 @@
 """No package leaves the image unnoticed: the new image against the published one.
 
     package-removal-guard.py --new FILE --published FILE --expected FILE
-                             [--enforce] [--today YYYY-MM-DD] [--grace-days 14]
+                             [--base-packages FILE] [--enforce]
+                             [--today YYYY-MM-DD] [--grace-days 14]
                              [--summary FILE]
 
 FILE for --new and --published hold package names, one per line, as
@@ -26,6 +27,12 @@ allowlist that would hide a later accident. Within the grace period a line
 whose package is still in both images is a warning (the removal has not
 happened), one whose package is in neither a notice (delete it when
 convenient).
+
+With --base-packages (the same kind of list, from the base image this one
+is built FROM), an unexpected removal also says whose it is: a package the
+base no longer has was most likely dropped by the base (kernel-tools,
+2026-11-29, ublue-os/main#3157), and the line for the file comes with that
+reason filled in; one the base still has was removed by this build.
 
 Exit 0 when nothing is wrong, or when not --enforce (then problems are
 warnings: a pull request or a trial build); 1 on an unexpected removal or
@@ -79,16 +86,24 @@ def read_expected(path):
     return out
 
 
-def judge(new, published, expected, today, grace, expected_path):
-    """(problems, notes, added, removed)"""
+def judge(new, published, expected, today, grace, expected_path, base=None):
+    """(problems, notes, added, removed). base: the base image's packages,
+    or None when they are not known."""
     added = sorted(new - published)
     removed = sorted(published - new)
     problems, notes = [], []
     for name in removed:
         if name not in expected:
+            why = "<why>"
+            whose = ""
+            if base is not None and name not in base:
+                why = "dropped by the base image"
+                whose = " The base this image is built on does not have it either: most likely the base dropped it."
+            elif base is not None:
+                whose = " The base this image is built on still has it: this build removed it."
             problems.append(f"{name} is in the published image and not in this one, and {expected_path} does not "
-                            f"list it: a package left the image. If that is intended, add the line "
-                            f"'{name} {today.isoformat()} <why>' to {expected_path}")
+                            f"list it: a package left the image.{whose} If that is intended, add the line "
+                            f"'{name} {today.isoformat()} {why}' to {expected_path}")
     for name, (date, reason, n) in sorted(expected.items()):
         age = (today - date).days
         if age < 0:
@@ -128,6 +143,7 @@ def main(argv):
     ap.add_argument("--new", required=True)
     ap.add_argument("--published", required=True)
     ap.add_argument("--expected", required=True)
+    ap.add_argument("--base-packages", help="the base image's packages, to tell its removals from ours")
     ap.add_argument("--enforce", action="store_true", help="exit 1 on a problem (main builds)")
     ap.add_argument("--today", default=datetime.date.today().isoformat())
     ap.add_argument("--grace-days", type=int, default=14)
@@ -136,8 +152,9 @@ def main(argv):
     try:
         new, published = read_names(a.new), read_names(a.published)
         expected = read_expected(a.expected)
+        base = read_names(a.base_packages) if a.base_packages else None
         today = datetime.date.fromisoformat(a.today)
-        problems, notes, added, removed = judge(new, published, expected, today, a.grace_days, a.expected)
+        problems, notes, added, removed = judge(new, published, expected, today, a.grace_days, a.expected, base)
     except (OSError, ValueError) as e:
         print(f"::error::{e}")
         return 2

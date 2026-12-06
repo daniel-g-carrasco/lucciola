@@ -22,6 +22,11 @@
 # pinned by fingerprint). The repository stays configured: rpm-ostree
 # looks a layered package up in the enabled repositories at every update.
 code
+# OpenSSL 3 for VS Code: Fedora 45 ships OpenSSL 4, and vsce-sign, which
+# checks every extension from the Marketplace, loads libssl.so.3 and nothing
+# newer (Bluefin DX #5188). `ujust lucciola-vscode` layers it too
+# (VSCODE_RPMS in /usr/libexec/lucciola/feature).
+openssl3-libs
 # A C and C++ compiler on the host. Homebrew's documentation asks for one
 # on Fedora (formulae without a bottle build from source, `brew doctor`
 # warns without it), and so do editor extensions and native modules that

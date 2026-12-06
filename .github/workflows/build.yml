@@ -456,12 +456,18 @@ jobs:
       # A registry that cannot be read is a warning, never a quiet pass.
       # Before the chunking, which removes the built image. The pulled
       # :candidate is 6.5 GB expanded and is removed again at once.
+      # The base this image was built FROM is already in the local storage:
+      # its `rpm -qa` (never pulled again, --pull=never) lets the guard say
+      # whether a missing package left the base or was removed by this
+      # build, and fill in the line for expected-removals.txt (2026-12-05,
+      # after kernel-tools left the base). Without it the guard still runs.
       # See .github/scripts/package-removal-guard.py.
       - name: Packages removed since the published image
         env:
           IMG: localhost/${{ env.IMAGE_NAME }}:${{ steps.metadata.outputs.version }}
           PUBLISHED: ghcr.io/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}:${{ env.CANDIDATE_TAG }}
           PUBLISH_TAG: ${{ steps.base.outputs.publish_tag }}
+          BASE: ${{ steps.base.outputs.base }}
         run: |
           set -euo pipefail
           PUBLISHED="${PUBLISHED,,}"
@@ -487,11 +493,18 @@ jobs:
           sudo podman run --rm --entrypoint /usr/bin/rpm "$PUBLISHED" -qa --qf '%{NAME}\n' | sort -u > published-packages.txt
           sudo podman rmi -f "$PUBLISHED" > /dev/null 2>&1 || true
           sudo podman run --rm --entrypoint /usr/bin/rpm "$IMG" -qa --qf '%{NAME}\n' | sort -u > new-packages.txt
+          BASE_ARGS=()
+          if sudo podman run --rm --pull=never --entrypoint /usr/bin/rpm "$BASE" -qa --qf '%{NAME}\n' 2> base.err | sort -u > base-packages.txt \
+             && [ -s base-packages.txt ]; then
+            BASE_ARGS=(--base-packages base-packages.txt)
+          else
+            echo "::notice::the base's package list is not available ($(tail -n1 base.err)): the guard cannot say whose a removal is"
+          fi
           ENFORCE=()
           [ "$PUBLISH_TAG" = "$CANDIDATE_TAG" ] && ENFORCE=(--enforce)
           rc=0
           python3 .github/scripts/package-removal-guard.py --new new-packages.txt --published published-packages.txt \
-            --expected build_files/expected-removals.txt --summary packages.md "${ENFORCE[@]}" || rc=$?
+            --expected build_files/expected-removals.txt --summary packages.md "${BASE_ARGS[@]}" "${ENFORCE[@]}" || rc=$?
           cat packages.md >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
 
@@ -999,11 +1012,19 @@ jobs:
       # keyless OIDC. Least privilege (review P2.6).
     steps:
       - name: Install Cosign
-        # SHA-pinned for supply-chain safety. v3.10.1 pulls cosign v3.0.6
-        # which patches CVE-2026-39395 (GHSA-w6c6-c85g-mmv6, verify-blob-
-        # attestation false-positive on malformed payloads). Floating
-        # @v3 doesn't guarantee >= v3.0.6. See audit §6.2.
+        # The installer is SHA-pinned for supply-chain safety, and the cosign
+        # it installs is pinned too (cosign-release; without it the
+        # installer's own default, v3.0.6 for v4.1.2, decided). Anything
+        # from v3.0.6 on carries the fix for CVE-2026-39395
+        # (GHSA-w6c6-c85g-mmv6, verify-blob-attestation false positive on
+        # malformed payloads); see audit §6.2. v3.1.6 is Bluefin's
+        # (ublue-os/bluefin#5261) and still writes the classic signature
+        # below: checked on 2026-12-05 with skopeo 1.25 against a local
+        # registry. The same version in every workflow that installs cosign;
+        # Renovate moves them together (renovate.json5).
         uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6  # v4.1.2
+        with:
+          cosign-release: v3.1.6
 
       - name: Cosign login to GHCR
         # cosign sign reads ~/.docker/config.json; nothing in this fresh

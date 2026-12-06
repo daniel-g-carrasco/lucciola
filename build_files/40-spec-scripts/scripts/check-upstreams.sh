@@ -8,7 +8,7 @@
 # inherit from or derive code from has moved meaningfully since we
 # last checked.
 #
-# Requires: gh CLI authenticated, jq.
+# Requires: gh CLI authenticated, jq, curl.
 
 set -euo pipefail
 
@@ -94,38 +94,88 @@ echo
 echo "Counting commits per upstream since that date..."
 echo
 
+SINCE="${LAST_REVIEWED}T00:00:00Z"
+# Commits by these authors are automation (digest, dependency and action
+# bumps). They are counted apart, so the few that people wrote stand out:
+# in 2026-11 ublue-os/main had 114 commits, 4 of them by people, one of
+# which (#3157) removed two packages from the base.
+BOTS='^(ubot-7274|renovate|dependabot|github-actions)([- ]?bot|\[bot\])?$'
+
+# count JSON AUTHOR_FILTER: "TOTAL PEOPLE" for a page of commits, or
+# nothing when the page cannot be read. AUTHOR_FILTER is the jq path of
+# the author's name in that forge's answer.
+count() {
+  jq -r --arg bots "$BOTS" "[length, ([.[] | select(($2 // \"\") | test(\$bots; \"i\") | not)] | length)] | @tsv" \
+    <<<"$1" 2>/dev/null || true
+}
+
+# report NAME REPO URL "TOTAL PEOPLE": one line; "new commit(s)" in it is
+# what check-upstreams.yml takes for activity, so only people's commits
+# say it.
+report() {
+  local name="$1" repo="$2" url="$3" total people more=""
+  read -r total people <<<"$4" || true
+  if ! [[ "$total" =~ ^[0-9]+$ && "$people" =~ ^[0-9]+$ ]]; then
+    printf "  %-15s %-30s  %s\n" "$name" "$repo" "? commit(s) (could not ask)"
+    return 0
+  fi
+  # per_page=100: the default page is 30, and "30 new commits" hid how far
+  # an upstream had moved (ublue-os/main had 135 in the 2026-11 window). A
+  # full page is a lower bound, for both counts.
+  (( total == 100 )) && more="+"
+  if (( people > 0 )); then
+    any_activity=1
+    printf "  %-15s %-30s  %s new commit(s), %s by bots  →  %s\n" \
+      "$name" "$repo" "$people$more" "$((total - people))$more" "$url"
+  elif (( total > 0 )); then
+    printf "  %-15s %-30s  %s\n" "$name" "$repo" "0 commit(s) by people, $total$more by bots (no review needed)"
+  else
+    printf "  %-15s %-30s  %s\n" "$name" "$repo" "0 commit(s) (no review needed)"
+  fi
+}
+
 any_activity=0
 for name in $(echo "${!repos[@]}" | tr ' ' '\n' | sort); do
   repo="${repos[$name]}"
-  # per_page=100: the default page is 30, and "30 new commits" hid how far
-  # an upstream had moved (ublue-os/main had 135 in the 2026-11 window).
-  count=$(gh api -X GET "/repos/${repo}/commits" \
-                 -f since="${LAST_REVIEWED}T00:00:00Z" -f per_page=100 \
-                 --jq 'length' 2>/dev/null || echo "?")
-  [[ "$count" == "100" ]] && count="100+"
-  if [[ "$count" =~ ^[0-9]+\+?$ ]] && [[ "$count" != "0" ]]; then
-    any_activity=1
-    printf "  %-15s %-30s  %s new commit(s)  →  https://github.com/%s/commits/main\n" \
-      "$name" "$repo" "$count" "$repo"
-  else
-    printf "  %-15s %-30s  %s\n" "$name" "$repo" "${count} commit(s) (no review needed)"
-  fi
+  json=$(gh api -X GET "/repos/${repo}/commits" -f since="$SINCE" -f per_page=100 2>/dev/null || true)
+  report "$name" "$repo" "https://github.com/$repo/commits/main" "$(count "$json" '(.author.login // .commit.author.name)')"
 done
 
 for name in $(echo "${!gitlab_repos[@]}" | tr ' ' '\n' | sort); do
   repo="${gitlab_repos[$name]}"
   enc="${repo//\//%2F}"
-  count=$(curl -fsS "https://gitlab.com/api/v4/projects/${enc}/repository/commits?since=${LAST_REVIEWED}T00:00:00Z&per_page=100" \
-            | jq 'length' 2>/dev/null || echo "?")
-  [[ "$count" == "100" ]] && count="100+"
-  if [[ "$count" =~ ^[0-9]+\+?$ ]] && [[ "$count" != "0" ]]; then
-    any_activity=1
-    printf "  %-15s %-30s  %s new commit(s)  →  https://gitlab.com/%s/-/commits/main\n" \
-      "$name" "$repo" "$count" "$repo"
-  else
-    printf "  %-15s %-30s  %s\n" "$name" "$repo" "${count} commit(s) (no review needed)"
-  fi
+  json=$(curl -fsS "https://gitlab.com/api/v4/projects/${enc}/repository/commits?since=${SINCE}&per_page=100" 2>/dev/null || true)
+  report "$name" "$repo" "https://gitlab.com/$repo/-/commits/main" "$(count "$json" '.author_name')"
 done
+
+# What the base installs and removes lives in ublue-os/main's build_files/
+# and packages.json: every commit there is listed, bots included, because
+# one of them can take a package away (#3157, 2026-11-29: kernel-tools,
+# found only when the package-removal guard stopped the build).
+echo
+base_pages=""
+base_ok=1
+for path in build_files packages.json; do
+  if ! page=$(gh api -X GET /repos/ublue-os/main/commits -f since="$SINCE" -f path="$path" -f per_page=100 2>/dev/null) \
+     || ! jq -e 'type == "array"' <<<"$page" >/dev/null 2>&1; then
+    base_ok=0; break
+  fi
+  base_pages+="$page"$'\n'
+done
+if (( ! base_ok )); then
+  echo "ublue-os/main: could not list the commits to build_files/ and packages.json."
+else
+  base=$(jq -rs 'add | unique_by(.sha) | sort_by(.commit.author.date) | .[]
+    | "    \(.sha[0:9]) \(.commit.author.date[0:10]) \(.author.login // .commit.author.name): \(.commit.message | split("\n")[0])"' \
+    <<<"$base_pages")
+  if [[ -n "$base" ]]; then
+    any_activity=1
+    echo "ublue-os/main: $(grep -c . <<<"$base") new commit(s) to build_files/ or packages.json, what the base installs and removes:"
+    echo "$base"
+  else
+    echo "ublue-os/main: nothing new in build_files/ or packages.json."
+  fi
+fi
 
 echo
 if (( any_activity )); then

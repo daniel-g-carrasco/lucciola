@@ -5,9 +5,13 @@
 # helper at temp files and a fake Homebrew installer, and rpm, rpm-ostree
 # and brew are stubs. The repository steps need root, so only their refusal
 # is tested here; the build's resolve check runs them for real.
+# The VS Code feature (/usr/libexec/lucciola/feature vscode) is tested at
+# the end on the same stubs, its install and remove as root in a user
+# namespace (unshare -r), or skipped where there is none.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HELPER="$ROOT/build_files/system_files/usr/libexec/margine/devmode"
+FEATURE="$ROOT/build_files/system_files/usr/libexec/lucciola/feature"
 LIST_SHIPPED="$ROOT/build_files/60-ujust-services/developer-packages.txt"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 fails=0
@@ -22,10 +26,12 @@ gcc
 make
 L
 # rpm-ostree status --json: deployments[0] from $FAKE_DEPLOY (a JSON file).
+# Anything else is written to $FAKE_LOG (the feature's install and remove).
 cat > "$T/bin/rpm-ostree" <<'STUB'
 #!/bin/sh
-[ "$1 $2" = "status --json" ] || exit 2
-cat "$FAKE_DEPLOY"
+if [ "$1 $2" = "status --json" ]; then cat "$FAKE_DEPLOY"; exit 0; fi
+[ -n "${FAKE_LOG:-}" ] || exit 2
+echo "rpm-ostree $*" >> "$FAKE_LOG"
 STUB
 # rpm -q NAME: installed when NAME is in $FAKE_INSTALLED (space separated).
 cat > "$T/bin/rpm" <<'STUB'
@@ -156,6 +162,51 @@ check "status: the VS Code repository"                                          
 check "status: no Homebrew"                                                                 says "Homebrew: not installed"
 
 run nonsense;                 check "an unknown command: usage, exit 2"                     rc_is 2
+
+# --- the VS Code feature (ujust lucciola-vscode) ---------------------------------
+# Fedora 45 ships OpenSSL 4 and VS Code's vsce-sign loads libssl.so.3 only:
+# VS Code comes with openssl3-libs, from the feature and from devmode alike.
+mapfile -t VSCODE < <(sed -nE 's/^VSCODE_RPMS=\((.*)\)$/\1/p' "$FEATURE" | tr ' ' '\n')
+check "vscode: the feature layers VS Code with OpenSSL 3"                                   [ "${VSCODE[*]}" = "code openssl3-libs" ]
+LIST=$LIST_SHIPPED run packages
+for p in "${VSCODE[@]}"; do
+  check "vscode: the developer layer carries $p too"                                        bash -c 'grep -qx -- "$1" <<<"$2"' _ "$p" "$OUT"
+done
+cat > "$T/fake-devmode" <<'STUB'
+#!/bin/sh
+echo "devmode $*" >> "$FAKE_LOG"
+STUB
+chmod +x "$T/fake-devmode"
+feature() {  # feature <args...> ; sets RC and OUT, as root when AS_ROOT is set
+  RC=0; : > "$T/log"
+  OUT="$(${AS_ROOT:-} env -i PATH="$T/bin:/usr/bin:/bin" FAKE_DEPLOY="$T/deploy.json" \
+    FAKE_INSTALLED="${INSTALLED:-}" FAKE_LOG="$T/log" LUCCIOLA_DEVMODE="$T/fake-devmode" \
+    bash "$FEATURE" vscode "$@" 2>&1)" || RC=$?
+}
+state_is() { grep -qx "state=$1" <<<"$OUT"; }
+deploy true
+INSTALLED="code openssl3-libs" feature status;  check "vscode status: both there, installed"           state_is installed
+INSTALLED="code" feature status;                check "vscode status: no OpenSSL 3, partial"           bash -c 'grep -qx state=partial <<<"$1" && grep -q "without OpenSSL 3" <<<"$1"' _ "$OUT"
+INSTALLED="openssl3-libs" feature status;       check "vscode status: OpenSSL 3 alone is no VS Code"   state_is absent
+INSTALLED="" feature status;                    check "vscode status: nothing, absent"                 state_is absent
+deploy false openssl3-libs
+INSTALLED="code" feature status;                check "vscode status: OpenSSL 3 layered, pending"      state_is pending
+if unshare -r true 2>/dev/null; then
+  deploy true
+  AS_ROOT="unshare -r" INSTALLED="" feature install
+  check "vscode install: repository, then both packages (rc $RC)" \
+    bash -c '[ "$1" = 0 ] && [ "$(cat "$2")" = "$(printf "devmode repo\nrpm-ostree install --idempotent --allow-inactive code openssl3-libs")" ]' _ "$RC" "$T/log"
+  deploy true code openssl3-libs
+  AS_ROOT="unshare -r" INSTALLED="code openssl3-libs" feature remove
+  check "vscode remove: both layered, both go (rc $RC)" \
+    bash -c '[ "$1" = 0 ] && grep -qx "rpm-ostree uninstall code openssl3-libs" "$2" && grep -qx "devmode repo-remove" "$2"' _ "$RC" "$T/log"
+  deploy true code
+  AS_ROOT="unshare -r" INSTALLED="code openssl3-libs" feature remove
+  check "vscode remove: OpenSSL 3 from the image stays (rc $RC)" \
+    bash -c '[ "$1" = 0 ] && grep -qx "rpm-ostree uninstall code" "$2"' _ "$RC" "$T/log"
+else
+  echo "skip vscode install/remove: no user namespace here"
+fi
 
 echo
 if (( fails )); then echo "$fails check(s) failed"; exit 1; fi

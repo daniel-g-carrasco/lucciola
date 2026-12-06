@@ -1286,7 +1286,8 @@ lucciola-tailscale ACTION="install":
 # host tools (a terminal on the host, gh, podman, rpm-ostree) need the
 # native build. Layers it from Microsoft's repository, signing key pinned
 # by fingerprint in /usr/libexec/margine/devmode, which lucciola-devmode
-# uses too. VS Code alone; lucciola-devmode adds it with the rest.
+# uses too. VS Code and openssl3-libs (its extension signature check loads
+# OpenSSL 3, Fedora 45 ships 4); lucciola-devmode adds both with the rest.
 # VS Code native RPM from Microsoft's repository: install (default) / remove / status.
 [group('Developer')]
 lucciola-vscode ACTION="install":
@@ -1396,6 +1397,8 @@ lucciola-devmode ACTION="install":
                           key is checked against a known fingerprint, and
                           the repository stays so that VS Code updates come
                           with system updates.
+      - openssl3-libs     OpenSSL 3, which VS Code needs to install
+                          extensions (Fedora 45 ships OpenSSL 4)
       - gcc, gcc-c++, make
                           a C and C++ compiler on the system, for Homebrew
                           and for editor extensions that build code

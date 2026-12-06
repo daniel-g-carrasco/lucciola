@@ -1,7 +1,10 @@
 [Unit]
 Description=Lucciola: follow the image on the signature-checked transport
 Documentation=file:///usr/libexec/margine/signed-origin
-ConditionPathExists=/run/ostree-booted
+# An ostree or bootc system has /sysroot mounted. /run/ostree-booted can be
+# missing with the composefs backend, and the unit would then skip in
+# silence: Fedora Atomic and Aurora test /sysroot (Aurora #3152, 2026-12).
+ConditionPathIsMountPoint=/sysroot
 Wants=network-online.target
 After=network-online.target rpm-ostreed.service
 

@@ -1,0 +1,25 @@
+# Framework Laptop 13: the touchpad does not wake the laptop from sleep.
+# Bluefin's rule (ublue-os/bluefin#5171, a778ad621), unchanged.
+#
+# The touchpad (PixArt, i2c-PIXA*) is wired to the SoC as an ACPI wake
+# source, so the kernel turns its wakeup on by default. In a bag, pressure
+# on the closed lid presses the touchpad and wakes the laptop over and
+# over, which drains the battery and heats it up (ublue-os/bluefin#2201).
+# Measured on the reference laptop (Laptop 13, AMD Ryzen 7040 Series) on
+# 2026-12-05: i2c-PIXA3854:00/power/wakeup was "enabled".
+#
+# Only the touchpad changes. The power button, the keyboard and opening
+# the lid still wake the laptop. Other hardware is never touched: the rule
+# runs only when the DMI vendor is "Framework" and the product is a Laptop
+# 13 (the names in the kernel's cros_ec_lpc.c and Framework's
+# framework-system smbios.rs).
+#
+# "bind" as well as "add": i2c devices get their power/wakeup file only
+# once the driver has probed. Every check is a positive match on one line,
+# so when a value cannot be read (a machine without DMI data) nothing
+# happens.
+
+ACTION=="add|bind", SUBSYSTEM=="i2c", KERNEL=="i2c-PIXA*", \
+  ATTR{[dmi/id]sys_vendor}=="Framework", \
+  ATTR{[dmi/id]product_name}=="Laptop|Laptop (12th Gen Intel Core)|Laptop (13th Gen Intel Core)|Laptop 13 (*|Laptop 13 Pro (*", \
+  TEST=="power/wakeup", ATTR{power/wakeup}="disabled"

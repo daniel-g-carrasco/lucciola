@@ -98,13 +98,17 @@ log "Printing: relying on CUPS driverless discovery (cups-browsed left disabled)
 # ---------------------------------------------------------------------------
 # Flatpak updates: Margine's own timers, not uupd's module
 # ---------------------------------------------------------------------------
-# uupd's per-user Flatpak step runs `flatpak update -y` without --user and
-# cannot be configured; from a service polkit refuses it any system work,
-# so every leftover of the system step turned into "uupd failed" (2026-09-15
-# and 09-19; full story in margine-flatpak-update.service). The module can
-# only be switched off as a whole, so it is, and margine-flatpak-update
-# (system) plus margine-flatpak-user-update (per user) do the work. uupd
-# keeps the OS image, brew's catalog and distrobox as before. /etc is
+# Why it was switched off: until uupd 1.5.8 its per-user Flatpak step ran
+# `flatpak update -y` without --user and could not be configured; from a
+# service polkit refuses it any system work, so every leftover of the system
+# step turned into "uupd failed" (2026-09-15 and 09-19; full story in
+# margine-flatpak-update.service). uupd 1.5.8 (2026-11, ublue-os/uupd#243)
+# runs it with --user and then `flatpak remove --unused --system`, so that
+# reason is gone. The module stays off all the same: margine-flatpak-update
+# (system) and margine-flatpak-user-update (per user) do the work with the
+# timeout and the update watchdog a hung extra-data download needs, and
+# going back to uupd's module would be a change of its own. uupd keeps the
+# OS image, brew's catalog and distrobox as before. /etc is
 # three-way merged on update: a machine that never edited this file
 # receives the new default, one that did keeps its own.
 UUPD_CONF=/etc/uupd/config.json

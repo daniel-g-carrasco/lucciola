@@ -300,6 +300,13 @@ jobs:
       - name: User-session staleness check
         run: bash tests/staleness.test.sh
 
+      - name: User units stay out of the login screen's session
+        # One prefix drop-in gives every margine-* and lucciola-* user
+        # service and timer ConditionUser=!@system (greetd is a system
+        # user); systemd-analyze is asked whether it applies to each.
+        # See tests/user-units-greeter.test.sh.
+        run: bash tests/user-units-greeter.test.sh
+
       - name: Kernel switch helper (CachyOS kernel and Fedora's)
         # Moves an install between :stable and the kernel reserve: what it
         # refuses (no x86-64-v3, Secure Boot without the key, other images,
