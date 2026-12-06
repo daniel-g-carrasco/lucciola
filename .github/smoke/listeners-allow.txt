@@ -2,8 +2,7 @@
 # "proto port", one per line. Anything else listening on a non-loopback
 # address fails the security smoke probe. Each line needs a reason.
 #
-# systemd-resolved LLMNR (Fedora default; decision D3 in docs/SECURITY-CLAIMS.md)
-tcp 5355
-udp 5355
+# No LLMNR (5355) since 2026-12-06: Lucciola turns it off (decision D3 in
+# docs/SECURITY-CLAIMS.md), so a listener there fails the probe.
 # avahi-daemon mDNS (printer and device discovery)
 udp 5353

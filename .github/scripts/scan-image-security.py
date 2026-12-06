@@ -81,6 +81,8 @@ CONFIG_GLOBS = (
     # what the login screen runs, as whom, and whether it logs anyone in
     # without a password ([initial_session]): Lucciola's greetd, 2026-10
     "etc/greetd/*",
+    # name resolution: LLMNR stays off (decision D3, 2026-12-06)
+    "usr/lib/systemd/resolved.conf.d/*", "etc/systemd/resolved.conf.d/*",
     "usr/lib/systemd/system-preset/*", "usr/lib/systemd/user-preset/*",
 )
 

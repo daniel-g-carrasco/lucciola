@@ -7,6 +7,14 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Changed (2026-12-06, security review)
+- **LLMNR is off.** systemd-resolved no longer listens on port 5355 or asks
+  the local network to resolve names the DNS does not know, which on a
+  network that is not trusted let any machine there answer for them.
+  `.local` names still resolve through avahi (mDNS). An owner who wants it
+  back sets `LLMNR=resolve` in a drop-in under
+  `/etc/systemd/resolved.conf.d/`.
+
 ### Changed (2026-12-05, Umbriel moved forward)
 - **Umbriel** moves to its commit of 2026-12-05 (5f8ec1b, from edd40d5,
   168 commits): 71 fixes, 20 features (among them title bar colours per
