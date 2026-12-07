@@ -1,0 +1,7 @@
+# --max-filesize cannot stop a download whose length the server does not
+# say: the size is checked again on disk.
+name = "retroarch-data-download-uncapped"
+file = "lucciola/system_files/usr/libexec/lucciola/retroarch-data"
+old = '''    if os.path.getsize(dest) > MAX_DOWNLOAD:'''
+new = '''    if False:'''
+must_fail = "bash tests/retroarch-data.test.sh"

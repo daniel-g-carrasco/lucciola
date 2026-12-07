@@ -7,6 +7,23 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Fixed (2026-12-07, native RetroArch)
+- **Native RetroArch gets its menu icons, controller profiles and cores.**
+  With the native gaming layer (`ujust lucciola-gaming-native`) RetroArch
+  showed black squares for its menu icons, an empty *Load Core* list,
+  unmapped controllers and no databases for the playlists: its package
+  carries the program alone. Now, a couple of minutes after you log in,
+  Lucciola downloads the menu icons, controller profiles, databases and
+  core descriptions from libretro (the source of RetroArch's own Online
+  Updater, about 130 MB once) into `~/.config/retroarch`, and the cores
+  installed with it appear in *Load Core*. Without a network it
+  tries again every hour, and after three failed tries a notification says
+  how to retry. Folders you moved or filled yourself, your own cores and
+  `retroarch.cfg` are left as they are. `ujust lucciola-retroarch-data`
+  shows what is there; `ujust lucciola-retroarch-data sync` fetches now;
+  `refresh` downloads Lucciola's pieces again. After a RetroArch update
+  they are refreshed on their own.
+
 ### Fixed (2026-12-07, CPU scheduler tools)
 - **The scheduler tools stay on their release.** The CachyOS add-ons
   repository started offering a development snapshot of `scxctl` and

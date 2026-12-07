@@ -1,0 +1,7 @@
+# A folder the user moved in retroarch.cfg is theirs: Lucciola fills only
+# the folders RetroArch reads by default.
+name = "retroarch-data-ignores-cfg"
+file = "lucciola/system_files/usr/libexec/lucciola/retroarch-data"
+old = '''    if os.path.normpath(value) == os.path.normpath(path):'''
+new = '''    if True:'''
+must_fail = "bash tests/retroarch-data.test.sh"

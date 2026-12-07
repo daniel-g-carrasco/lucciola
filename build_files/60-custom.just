@@ -173,7 +173,11 @@ lucciola-gaming-native:
                               32-bit libraries: about 200 packages, a few
                               hundred MB to download the first time)
         - lutris             (open-source game manager)
-        - RetroArch          (multi-emulator front-end)
+        - RetroArch          (multi-emulator front-end; at the first login
+                              after the restart Lucciola downloads its menu
+                              icons, controller profiles and databases from
+                              libretro, about 130 MB, and shows it the
+                              image's cores: ujust lucciola-retroarch-data)
         - gamescope          (HDR / per-game compositor / scaling)
         - vkBasalt           (post-processing Vulkan layer)
         - mangohud, goverlay (FPS / GPU / CPU overlay and its settings)
@@ -224,10 +228,26 @@ lucciola-gaming-native-remove:
     echo
     echo "  NOT touched (part of the image, not of the layer):"
     echo "    steam-devices, gamemode, tuned, tuned-ppd, scx-scheds."
+    echo "  NOT touched (yours): ~/.config/retroarch, with the data Lucciola"
+    echo "    downloaded for RetroArch."
     echo
     read -rp "Continue? [y/N] " ans
     case "$ans" in [yY]|[yY][eE][sS]) ;; *) echo "Aborted."; exit 0 ;; esac
     sudo /usr/libexec/lucciola/admin gaming-native-off
+
+# Native RetroArch's menu icons, controller profiles, databases and core
+# information, which its package leaves out: a timer fetches them from
+# libretro at login and every hour until they are there. By hand:
+#   ujust lucciola-retroarch-data           what is there, and whose it is
+#   ujust lucciola-retroarch-data sync      fetch what is missing now
+#   ujust lucciola-retroarch-data refresh   download Lucciola's pieces again
+# The work is /usr/libexec/lucciola/retroarch-data, as the user.
+[group('Gaming')]
+lucciola-retroarch-data $ACTION="status":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # ACTION arrives as an exported variable, so it stays data.
+    exec /usr/libexec/lucciola/retroarch-data "$ACTION"
 
 
 # Switch the CPU scheduler at runtime (sched_ext / BPF schedulers).

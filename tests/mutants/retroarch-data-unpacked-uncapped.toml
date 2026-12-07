@@ -1,0 +1,6 @@
+# A small archive can unpack to gigabytes (a zip bomb) and fill the home.
+name = "retroarch-data-unpacked-uncapped"
+file = "lucciola/system_files/usr/libexec/lucciola/retroarch-data"
+old = '''        if sum(m.file_size for m in members) > MAX_UNPACKED:'''
+new = '''        if False:'''
+must_fail = "bash tests/retroarch-data.test.sh"
