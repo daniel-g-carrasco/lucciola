@@ -227,6 +227,10 @@ check "the QR code carries the payload the phone expects" grep -q 'qr_pairing_pa
 for k in $(grep -oE '"key": "[a-z-]+"' "$GUI" | cut -d'"' -f4); do
   check "the window's feature '$k' has its verbs in the helper" bash -c "echo \"$verbs\" | grep -qx '$k-on' && echo \"$verbs\" | grep -qx '$k-off'"
 done
+check "a network's switch acts only on a change away from the network's state (its own reset notifies late: a trust-public loop otherwise)" \
+  grep -qF 'if self._net_guard or wanted == (net.get("kind") == "trusted"):' "$GUI"
+check "...and trust and public go to the network helper as the user, not through pkexec" \
+  bash -c "grep -qF '[NETWORK, \"trust\", net[\"uuid\"]]' '$GUI' && grep -qF '[NETWORK, \"public\", net[\"uuid\"]]' '$GUI'"
 check "the window runs the user-level recipes through ujust by path, never a shell" bash -c "grep -q 'UJUST = \"/usr/bin/ujust\"' '$GUI' && ! grep -q 'shell=True' '$GUI'"
 check "the scheduler page never asks scxctl for the status" bash -c "! grep -E '\"scxctl\", *\"get\"' '$GUI' | grep -q ."
 check "the old scheduler picker is gone, its launcher opens the page" \

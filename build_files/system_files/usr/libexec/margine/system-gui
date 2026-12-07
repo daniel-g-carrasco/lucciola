@@ -2721,10 +2721,15 @@ class SystemWindow(Adw.ApplicationWindow):
         self._net_listen_row.set_subtitle(ls.listening_phrase(st))
 
     def _on_network_toggled(self, row, _pspec, net):
-        if self._net_guard:
-            return
         wanted = row.get_active()
-        # Put the switch back until the helper has done it; the refresh sets the real state.
+        # Only a change away from the network's known state is the owner's:
+        # putting the switch back below notifies again, and that notification
+        # can arrive after a guard flag is already down (GTK 4.24 and
+        # libadwaita 1.10 under the broadway backend, the switch driven from
+        # code, 2026-12-07: trust, then public at once, in a loop). The
+        # refresh after the helper sets the real state.
+        if self._net_guard or wanted == (net.get("kind") == "trusted"):
+            return
         self._net_guard = True
         row.set_active(not wanted)
         self._net_guard = False
