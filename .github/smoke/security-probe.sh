@@ -12,9 +12,10 @@
 # the way a user's machine does.
 #
 # The VM boots with Secure Boot enforcing (OVMF + Microsoft keys + the
-# Margine key in MokList) and a software TPM. SELinux runs permissive in
-# this VM (injected test files carry no labels), so every denial is still
-# logged: that is the AVC report below.
+# Margine key in MokList) and a software TPM. SELinux is enforcing, as on
+# every install, since 2026-12-07 (register item E3): inject-gui-probe.sh
+# labels the files it adds with the image's own policy. Before, the VM ran
+# permissive because those files carried no labels.
 set -u
 out() {
   # PROBE_STDOUT=1: print instead (running it by hand on a real machine)
@@ -51,6 +52,29 @@ validator_res() {  # RC LOG SECONDS
   else
     why="$(sed 's/\x1b\[[0-9;]*m//g' "$log" 2>/dev/null | grep -m3 'FAIL' | tr '\n' ' ' | cut -c1-220)"
     res validator FAIL "${why:-exit code $rc and no FAIL line in its log}"
+  fi
+}
+# SELinux in the smoke VM, GATING since 2026-12-07 (register items E2 and
+# E3, after every smoke boot from 2026-11-22 to 2026-12-06 logged no denial
+# outside the test scaffolding). The VM must run enforcing, as installs do,
+# and every denial is a FAIL unless a line of the reviewed allow list
+# (extended regular expressions, # comments) matches it.
+selinux_res() {  # MODE AVC_FILE ALLOW_FILE
+  local mode="$1" avcs="$2" allow="$3" left patterns
+  case "$mode" in
+    Enforcing) res selinux-enforcing PASS "the VM boots enforcing" ;;
+    *) res selinux-enforcing FAIL "the VM runs ${mode:-with SELinux unknown}, not enforcing" ;;
+  esac
+  patterns="$(grep -vE '^[[:space:]]*(#|$)' "$allow" 2>/dev/null || true)"
+  if [ -n "$patterns" ]; then
+    left="$(grep -vE -f <(printf '%s\n' "$patterns") "$avcs" 2>/dev/null || true)"
+  else
+    left="$(cat "$avcs" 2>/dev/null || true)"
+  fi
+  if [ -z "$left" ]; then
+    res selinux-denials PASS "none outside the test scaffolding and the allow list"
+  else
+    res selinux-denials FAIL "$(printf '%s\n' "$left" | wc -l) distinct; top: $(printf '%s\n' "$left" | head -3 | tr '\n' '|' | cut -c1-260)"
   fi
 }
 # PROBE_FUNCTIONS_ONLY=1: stop here when sourced (tests/security-probe.test.sh).
@@ -185,16 +209,15 @@ vstart=$SECONDS; vrc=0
 MARGINE_VALIDATE_CONTEXT=smoke-boot timeout "$VALIDATOR_TIMEOUT" /usr/bin/lucciola-validate-margine-system > /tmp/validate.log 2>&1 || vrc=$?
 validator_res "$vrc" /tmp/validate.log "$((SECONDS - vstart))"
 
-# 10. SELinux denials. Permissive here, so this is the list of what would
-#     have been blocked on an enforcing system, minus the test scaffolding.
-mapfile -t avc < <(journalctl -b -k --no-pager -o cat 2>/dev/null | grep 'avc:  denied' \
-  | grep -vE 'margine-smoke|smoke|unlabeled_t|/var/home/smoke' | sed -E 's/.*avc:  denied  //' | sort | uniq -c | sort -rn)
+# 10. SELinux: enforcing, and no denial outside the test scaffolding and
+#     the reviewed allow list (selinux_res above).
+journalctl -b -k --no-pager -o cat 2>/dev/null | grep 'avc:  denied' \
+  | grep -vE 'margine-smoke|smoke|unlabeled_t|/var/home/smoke' | sed -E 's/.*avc:  denied  //' \
+  | sort | uniq -c | sort -rn > /tmp/avc.txt || true
 if [ "$(id -u)" != 0 ]; then
   res selinux-denials WARN "not root: kernel log not readable"
-elif [ "${#avc[@]}" -eq 0 ]; then
-  res selinux-denials PASS "none outside the test scaffolding"
 else
-  res selinux-denials WARN "${#avc[@]} distinct; top: $(printf '%s | ' "${avc[@]:0:3}" | cut -c1-260)"
+  selinux_res "$(getenforce 2>/dev/null)" /tmp/avc.txt "$SMOKE/selinux-allow.txt"
 fi
 
 if [ "$FAILS" -eq 0 ]; then

@@ -68,6 +68,9 @@ on:
       - '.github/workflows/scorecard.yml'
       - '.github/workflows/scrcpy-pin-sha.yml'
       - '.github/workflows/smoke-boot.yml'
+      # What smoke-boot injects into its VM: read by smoke-boot.yml only.
+      - '.github/smoke/**'
+      - '.github/scripts/inject-gui-probe.sh'
       - '.github/workflows/stale-image-alarm.yml'
       - '.github/workflows/upgrade-smoke.yml'
       - '.github/scripts/upgrade-smoke.py'

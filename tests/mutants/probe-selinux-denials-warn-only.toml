@@ -1,0 +1,7 @@
+# SELinux denials fail the smoke boot (register item E2, 2026-12-07). Until
+# then a denial outside the test scaffolding was a WARN and promotion went on.
+name = "probe-selinux-denials-warn-only"
+file = ".github/smoke/security-probe.sh"
+old = '''    res selinux-denials FAIL "$(printf'''
+new = '''    res selinux-denials WARN "$(printf'''
+must_fail = "bash tests/security-probe.test.sh"

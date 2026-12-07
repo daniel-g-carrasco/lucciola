@@ -7,6 +7,14 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Changed (2026-12-07, security review)
+- **The smoke boot runs SELinux enforcing, and a denial stops the
+  promotion.** The test VM booted permissive because the probe files it
+  adds carried no labels; they are now labelled with the image's own
+  policy, so the VM runs as an install does. A denial outside the test
+  files fails the boot check unless a reviewed allow list names it (empty
+  today). Changes to the smoke files no longer rebuild the image.
+
 ### Added (2026-12-07, security review)
 - **A monthly double build.** Once a month the build makes the image twice
   from the same tree and base, the second time without the cache, and

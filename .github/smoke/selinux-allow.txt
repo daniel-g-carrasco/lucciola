@@ -1,0 +1,7 @@
+# SELinux denials the smoke boot accepts (.github/smoke/security-probe.sh,
+# selinux_res). One extended regular expression per line, matched against
+# the denial as the probe reports it, e.g.
+#   { read } for pid=... comm="foo" name="bar" scontext=... tcontext=... tclass=file
+# Every line needs a comment above it: what is denied, why it is harmless,
+# who reviewed it and when. Empty on 2026-12-07: no smoke boot from
+# 2026-11-22 to 2026-12-06 logged a denial outside the test scaffolding.
