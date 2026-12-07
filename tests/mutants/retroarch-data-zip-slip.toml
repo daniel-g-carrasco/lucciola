@@ -1,0 +1,7 @@
+# A member named ../../something would be written outside RetroArch's
+# folder, anywhere the user can write (zip slip).
+name = "retroarch-data-zip-slip"
+file = "lucciola/system_files/usr/libexec/lucciola/retroarch-data"
+old = '''    if not parts or ".." in parts:'''
+new = '''    if not parts:'''
+must_fail = "bash tests/retroarch-data.test.sh"

@@ -1,0 +1,430 @@
+#!/usr/bin/python3
+"""lucciola retroarch-data: the data RetroArch's own package leaves out.
+
+    retroarch-data status          each piece: where it goes and whose it is
+    retroarch-data sync [--timer]  fetch what is missing, refresh Lucciola's
+                                   pieces after a RetroArch update, show the
+                                   system's cores (lucciola-retroarch-data.timer
+                                   runs it with --timer, hourly)
+    retroarch-data refresh         download Lucciola's pieces again now
+                                   (ujust lucciola-retroarch-data refresh)
+
+The native gaming layer installs RetroArch from negativo17's repository.
+That package is the program alone: it Provides and Obsoletes
+retroarch-assets, retroarch-database and retroarch-filters without carrying
+them, so Fedora's packages with that data cannot sit beside it, and its
+built-in defaults look for everything under ~/.config/retroarch, which stays
+empty. Seen on 2026-12-07: black squares for the menu icons, a pixel
+fallback font, an empty "Load Core" although ten of Fedora's libretro cores
+sit in /usr/lib64/libretro (they come with the layer: each Supplements
+retroarch, which negativo17's package provides), controllers without a
+mapping, no databases for the playlists.
+
+So, as the user and never as root, this fetches from libretro's buildbot,
+the source of RetroArch's own Online Updater, the pieces in PIECES below
+into the folders RetroArch reads by default, and links the system's cores
+into its cores folder. Fedora's NAME.libretro files beside the cores are
+GNOME Games' format, which RetroArch does not read: the core information
+comes from info.zip.
+
+What belongs to the user stays theirs:
+  - retroarch.cfg is never written (RetroArch rewrites it on exit anyway).
+    A folder whose key the user moved away from the default is left alone.
+  - A folder that already has the piece's files, and that Lucciola did not
+    fill, is the user's (the Online Updater, a copy of their own): left alone.
+  - A core of the user's own beside the links is never replaced.
+Lucciola's pieces are downloaded again when RetroArch's version changes, or
+on `refresh`, over what is there, as the Online Updater does.
+
+Supply chain (docs/SECURITY-CLAIMS.md, C19): the archives are not signed by
+anyone; HTTPS (TLS 1.2 or newer, no redirect to plain HTTP) is the only
+proof of origin. Each archive is capped in size, in files and in unpacked
+size, and is unpacked into a temporary folder that refuses absolute paths,
+"..", links and anything but plain files and folders before a file reaches
+RetroArch's folders.
+"""
+
+import fcntl
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+URL_BASE = os.environ.get("RETROARCH_DATA_URL", "https://buildbot.libretro.com/assets/frontend")
+RETROARCH = os.environ.get("RETROARCH_DATA_BIN", "/usr/bin/retroarch")
+PACKAGE = "RetroArch"
+CORES = os.environ.get("RETROARCH_DATA_CORES", "/usr/lib64/libretro")
+NOTIFY = os.environ.get("RETROARCH_DATA_NOTIFY", "/usr/libexec/margine/margine-notify")
+HOME = os.path.expanduser("~")
+CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "retroarch")
+CFG = os.path.join(CONFIG, "retroarch.cfg")
+STATE_DIR = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local", "state"), "lucciola")
+STAMP = os.path.join(STATE_DIR, "retroarch-data")
+LOCK = STAMP + ".lock"
+TMP_PREFIX = ".lucciola-download-"
+
+# piece: (archive on the buildbot, retroarch.cfg key, default folder under
+# CONFIG, suffix of the files that mean the piece is there). The only list
+# of what is downloaded: the test, the register and the recipe name it.
+PIECES = {
+    "info": ("info.zip", "libretro_info_path", "cores", ".info"),
+    "autoconfig": ("autoconfig.zip", "joypad_autoconfig_dir", "autoconfig", ""),
+    "database-rdb": ("database-rdb.zip", "content_database_path", "database/rdb", ".rdb"),
+    "assets": ("assets.zip", "assets_directory", "assets", ""),
+}
+CORES_KEY, CORES_DEFAULT = "libretro_directory", "cores"
+
+# Limits per archive. On 2026-12-07 the largest download was assets.zip,
+# 75 MB, and the largest unpacked database-rdb.zip, 172 MB in 151 files;
+# assets.zip held 7288 entries. The environment may only lower them (tests).
+MAX_DOWNLOAD = 256 * 2**20
+MAX_UNPACKED = 1024 * 2**20
+MAX_ENTRIES = 50000
+MAX_DOWNLOAD = min(MAX_DOWNLOAD, int(os.environ.get("RETROARCH_DATA_MAX_DOWNLOAD", MAX_DOWNLOAD)))
+MAX_UNPACKED = min(MAX_UNPACKED, int(os.environ.get("RETROARCH_DATA_MAX_UNPACKED", MAX_UNPACKED)))
+
+NOTIFY_AFTER = 3  # failed timer runs in a row before one notification
+RETRY = "ujust lucciola-retroarch-data"
+
+
+class Refused(Exception):
+    """An archive this script will not unpack."""
+
+
+def say(text):
+    print(text, flush=True)
+
+
+def die(text):
+    print(f"retroarch-data: {text}", file=sys.stderr, flush=True)
+    sys.exit(1)
+
+
+def run(argv, timeout=60):
+    try:
+        res = subprocess.run(argv, text=True, capture_output=True, timeout=timeout, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return 1, "", str(exc)
+    return res.returncode, res.stdout, res.stderr
+
+
+def native_version():
+    """RetroArch's version-release when /usr/bin/retroarch is negativo17's
+    package (the native layer), else None: the Flatpak and Fedora's own
+    retroarch bring their data."""
+    if not os.path.exists(RETROARCH):
+        return None
+    rc, out, _ = run(["rpm", "-qf", "--qf", "%{NAME} %{VERSION}-%{RELEASE}\n", RETROARCH])
+    if rc != 0:
+        return None
+    for line in out.splitlines():
+        name, _, version = line.partition(" ")
+        if name == PACKAGE and version:
+            return version
+    return None
+
+
+def read_cfg():
+    """retroarch.cfg as a dict, the last line for a key winning."""
+    keys = {}
+    try:
+        with open(CFG, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                key, sep, value = line.partition("=")
+                key = key.strip()
+                if not sep or not key or key.startswith("#"):
+                    continue
+                value = value.strip()
+                if len(value) >= 2 and value[0] == value[-1] == '"':
+                    value = value[1:-1]
+                keys[key] = value
+    except FileNotFoundError:
+        pass
+    return keys
+
+
+def folder(cfg, key, default):
+    """The default folder of KEY when retroarch.cfg leaves it there (absent,
+    empty, "default" or the default path itself), else None: the user moved
+    it, and what is there is theirs."""
+    path = os.path.join(CONFIG, default)
+    value = cfg.get(key, "")
+    if value in ("", "default"):
+        return path
+    if value == "~" or value.startswith("~/"):
+        value = HOME + value[1:]
+    if os.path.normpath(value) == os.path.normpath(path):
+        return path
+    return None
+
+
+def has_files(path, suffix):
+    """True when PATH holds a file (or a link) ending in SUFFIX, at any depth."""
+    for _, _, files in os.walk(path):
+        if any(f.endswith(suffix) for f in files):
+            return True
+    return False
+
+
+def read_stamp():
+    stamp = {}
+    try:
+        with open(STAMP, encoding="utf-8") as f:
+            for line in f:
+                key, sep, value = line.strip().partition("=")
+                if sep:
+                    stamp[key] = value
+    except FileNotFoundError:
+        pass
+    return stamp
+
+
+def write_stamp(stamp):
+    os.makedirs(STATE_DIR, exist_ok=True)
+    tmp = STAMP + ".new"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("# lucciola retroarch-data: what Lucciola downloaded, and for which RetroArch\n")
+        for key in sorted(stamp):
+            f.write(f"{key}={stamp[key]}\n")
+    os.replace(tmp, STAMP)
+
+
+def plan(cfg, stamp, version, force=False):
+    """[(piece, folder, state)]: state is ours, missing, stale (ours, for
+    another RetroArch), user (filled by someone else) or moved (key changed)."""
+    out = []
+    for piece, (_, key, default, suffix) in PIECES.items():
+        path = folder(cfg, key, default)
+        if path is None:
+            out.append((piece, cfg.get(key, ""), "moved"))
+            continue
+        mine = stamp.get(f"piece.{piece}")
+        if not has_files(path, suffix):
+            state = "missing"
+        elif mine is None:
+            state = "user"
+        elif mine != version or force:
+            state = "stale"
+        else:
+            state = "ours"
+        out.append((piece, path, state))
+    return out
+
+
+def download(url, dest):
+    """curl into DEST: HTTPS only, TLS 1.2 or newer, capped in size."""
+    progress = ["--progress-bar"] if sys.stderr.isatty() else ["--silent", "--show-error"]
+    rc, _, err = run(["curl", "--fail", "--proto", "=https", "--tlsv1.2", "--location", "--proto-redir", "=https",
+                      "--max-filesize", str(MAX_DOWNLOAD), "--connect-timeout", "20", "--max-time", "1800",
+                      "--retry", "2", "--retry-delay", "5", *progress, "-o", dest, url], timeout=1900)
+    if rc != 0:
+        raise OSError(f"download of {url} failed (curl {rc}) {err.strip()}")
+    # --max-filesize cannot stop a download whose size the server does not say.
+    if os.path.getsize(dest) > MAX_DOWNLOAD:
+        raise Refused(f"{url} is larger than {MAX_DOWNLOAD} bytes")
+
+
+def member_parts(info):
+    """The path of a zip member as a list of parts, refusing every name that
+    could land outside the folder it is unpacked into."""
+    name = info.filename
+    if "\\" in name or "\0" in name or name.startswith("/"):
+        raise Refused(f"unsafe name {name!r}")
+    parts = [p for p in name.split("/") if p not in ("", ".")]
+    if not parts or ".." in parts:
+        raise Refused(f"unsafe name {name!r}")
+    # The Unix file type, when the archive records one (Windows tools do not).
+    kind = stat.S_IFMT(info.external_attr >> 16)
+    if kind and kind not in (stat.S_IFREG, stat.S_IFDIR):
+        raise Refused(f"{name!r} is not a plain file or folder")
+    return parts
+
+
+def unpack(archive, dest):
+    """Unpack ARCHIVE into the new, empty folder DEST, every member checked
+    before anything is written."""
+    try:
+        zf = zipfile.ZipFile(archive)
+    except (zipfile.BadZipFile, OSError) as exc:
+        raise Refused(f"{os.path.basename(archive)} is not a zip archive: {exc}") from exc
+    with zf:
+        members = zf.infolist()
+        if len(members) > MAX_ENTRIES:
+            raise Refused(f"{len(members)} entries, more than {MAX_ENTRIES}")
+        if sum(m.file_size for m in members) > MAX_UNPACKED:
+            raise Refused(f"it would unpack to more than {MAX_UNPACKED} bytes")
+        checked = [(m, member_parts(m)) for m in members]
+        for m, parts in checked:
+            target = os.path.join(dest, *parts)
+            if m.is_dir():
+                os.makedirs(target, exist_ok=True)
+                continue
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+            # ZipExtFile stops at the declared size, which the cap counted.
+            with os.fdopen(fd, "wb") as out, zf.open(m) as src:
+                shutil.copyfileobj(src, out, 1 << 20)
+
+
+def place(tree, path):
+    """Move the unpacked TREE into PATH: in one rename when PATH is missing or
+    empty, else file by file over what is there (each file in one rename)."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.isdir(path) and not os.path.islink(path) and not os.listdir(path):
+        os.rmdir(path)
+    if not os.path.lexists(path):
+        os.rename(tree, path)
+        return
+    for root, dirs, files in os.walk(tree):
+        rel = os.path.relpath(root, tree)
+        target_dir = os.path.normpath(os.path.join(path, rel))
+        os.makedirs(target_dir, exist_ok=True)
+        for f in files:
+            target = os.path.join(target_dir, f)
+            if os.path.isdir(target) and not os.path.islink(target):
+                continue
+            os.replace(os.path.join(root, f), target)
+
+
+def fetch(piece, path):
+    archive_name = PIECES[piece][0]
+    work = tempfile.mkdtemp(prefix=TMP_PREFIX, dir=CONFIG)
+    try:
+        archive = os.path.join(work, archive_name)
+        download(f"{URL_BASE}/{archive_name}", archive)
+        tree = os.path.join(work, "tree")
+        os.mkdir(tree)
+        unpack(archive, tree)
+        os.unlink(archive)
+        place(tree, path)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def link_cores(cfg):
+    """Link the system's cores into RetroArch's cores folder (when it is the
+    default one) and drop the links whose core left the system. Returns the
+    number of the system's cores RetroArch sees there."""
+    path = folder(cfg, CORES_KEY, CORES_DEFAULT)
+    if path is None or not os.path.isdir(CORES):
+        return 0
+    os.makedirs(path, exist_ok=True)
+    seen = 0
+    for name in sorted(os.listdir(CORES)):
+        if not name.endswith("_libretro.so"):
+            continue
+        link = os.path.join(path, name)
+        src = os.path.join(CORES, name)
+        if not os.path.lexists(link):
+            os.symlink(src, link)
+        if os.path.islink(link) and os.readlink(link) == src:
+            seen += 1
+    for name in os.listdir(path):
+        link = os.path.join(path, name)
+        if os.path.islink(link) and os.readlink(link).startswith(CORES + "/") and not os.path.exists(link):
+            os.unlink(link)
+    return seen
+
+
+def notify_failure(stamp, timer):
+    stamp["failures"] = str(int(stamp.get("failures", "0") or 0) + 1)
+    if timer and int(stamp["failures"]) >= NOTIFY_AFTER and stamp.get("notified") != "1":
+        rc, _, _ = run([NOTIFY, "-i", "com.libretro.RetroArch",
+                        "RetroArch's menu icons and controller profiles are missing",
+                        f"Lucciola could not download them from libretro. It tries again every hour; to try now: {RETRY}"],
+                       timeout=90)
+        if rc == 0:
+            stamp["notified"] = "1"
+
+
+def clean_leftovers():
+    if not os.path.isdir(CONFIG):
+        return
+    for name in os.listdir(CONFIG):
+        if name.startswith(TMP_PREFIX):
+            shutil.rmtree(os.path.join(CONFIG, name), ignore_errors=True)
+
+
+def sync(timer=False, force=False):
+    version = native_version()
+    if version is None:
+        say("RetroArch is not the native package here: nothing to do")
+        return 0
+    os.makedirs(STATE_DIR, exist_ok=True)
+    os.makedirs(CONFIG, exist_ok=True)
+    with open(LOCK, "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            say("another run is already fetching RetroArch's data")
+            return 0 if timer else 1
+        clean_leftovers()
+        cfg = read_cfg()
+        stamp = read_stamp()
+        failed = []
+        for piece, path, state in plan(cfg, stamp, version, force):
+            if state not in ("missing", "stale"):
+                continue
+            say(f"{piece}: downloading into {path}")
+            try:
+                fetch(piece, path)
+            except (OSError, EOFError, zipfile.BadZipFile, Refused) as exc:
+                # BadZipFile: a member that fails its CRC while unpacking.
+                say(f"{piece}: {exc}")
+                failed.append(piece)
+                continue
+            stamp[f"piece.{piece}"] = version
+        cores = link_cores(cfg)
+        stamp["retroarch"] = version
+        if failed:
+            notify_failure(stamp, timer)
+            write_stamp(stamp)
+            print(f"retroarch-data: not downloaded: {', '.join(failed)}; to try again: {RETRY}", file=sys.stderr)
+            return 1
+        stamp.pop("failures", None)
+        stamp.pop("notified", None)
+        write_stamp(stamp)
+        say(f"RetroArch {version}: its data is in place; the system's cores linked: {cores}")
+    return 0
+
+
+def status():
+    version = native_version()
+    if version is None:
+        say("absent: RetroArch is not the native package here")
+        return 0
+    say(f"RetroArch {version} (native)")
+    cfg = read_cfg()
+    words = {"ours": "downloaded by Lucciola", "missing": "missing", "stale": "Lucciola's, for another RetroArch",
+             "user": "filled by you or RetroArch, left alone", "moved": "moved in retroarch.cfg, left alone"}
+    for piece, path, state in plan(cfg, read_stamp(), version):
+        say(f"{piece}: {words[state]} ({path})")
+    path = folder(cfg, CORES_KEY, CORES_DEFAULT)
+    if path is None:
+        say(f"cores: {CORES_KEY} moved in retroarch.cfg, the system's cores are not linked")
+    else:
+        n = sum(1 for f in (os.listdir(path) if os.path.isdir(path) else [])
+                if os.path.islink(os.path.join(path, f)) and os.readlink(os.path.join(path, f)).startswith(CORES + "/"))
+        say(f"cores: {n} of the system's cores linked into {path}")
+    return 0
+
+
+def main(argv):
+    if os.geteuid() == 0:
+        die("run it as the user who plays, not as root: the data goes in their home")
+    cmd = argv[1] if len(argv) > 1 else "status"
+    if cmd == "status":
+        return status()
+    if cmd == "sync":
+        return sync(timer="--timer" in argv[2:])
+    if cmd == "refresh":
+        return sync(force=True)
+    die(f"unknown action '{cmd}': status, sync [--timer], refresh")
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

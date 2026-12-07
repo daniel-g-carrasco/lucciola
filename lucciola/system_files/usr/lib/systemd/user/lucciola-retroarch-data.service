@@ -1,0 +1,14 @@
+[Unit]
+Description=Lucciola: the menu icons, controller profiles, databases and core information native RetroArch lacks
+Documentation=file:///usr/libexec/lucciola/retroarch-data
+# Only where the native gaming layer put RetroArch; the script also checks
+# that /usr/bin/retroarch is that package. It downloads only what is missing
+# (or Lucciola's own pieces after a RetroArch update), so most runs read a
+# file and stop.
+ConditionPathExists=/usr/bin/retroarch
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/lucciola/retroarch-data sync --timer
+Nice=10
+IOSchedulingClass=idle

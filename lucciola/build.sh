@@ -509,6 +509,19 @@ grep -qE '^OLLAMA_SHA256=[0-9a-f]{64}$' /usr/share/lucciola/models/ollama.releas
   || { echo "ERROR: /usr/share/lucciola/models/ollama.release names no sha256" >&2; exit 1; }
 log "local models: $(grep -E '^OLLAMA_VERSION=' /usr/share/lucciola/models/ollama.release), update timer enabled for every user"
 
+# Native RetroArch's data (ujust lucciola-gaming-native): negativo17's
+# RetroArch carries the program alone and obsoletes Fedora's packages with
+# its menu icons, controller profiles, databases and core information. The
+# timer is enabled for every user and acts only where /usr/bin/retroarch is
+# that package: it downloads those pieces from libretro into the user's
+# ~/.config/retroarch and links the system's cores there (C19).
+systemctl --global enable lucciola-retroarch-data.timer
+[[ -L /etc/systemd/user/timers.target.wants/lucciola-retroarch-data.timer ]] \
+  || { echo "ERROR: lucciola-retroarch-data.timer is not enabled for users" >&2; exit 1; }
+[[ -x /usr/libexec/lucciola/retroarch-data && -s /usr/lib/systemd/user/lucciola-retroarch-data.service ]] \
+  || { echo "ERROR: retroarch-data or lucciola-retroarch-data.service is missing" >&2; exit 1; }
+log "native RetroArch's data: fetch timer enabled for every user"
+
 # Network trust (decision D2, item E8, docs/design/firewall-zone.md): every
 # network is public until the owner trusts it. Fedora's default zone,
 # FedoraWorkstation, opened ports 1025-65535 on every network, a café's

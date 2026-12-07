@@ -1,0 +1,7 @@
+# As root (ujust under sudo) the data would land in root's home, owned by
+# root, and the download would run with every privilege.
+name = "retroarch-data-as-root"
+file = "lucciola/system_files/usr/libexec/lucciola/retroarch-data"
+old = '''    if os.geteuid() == 0:'''
+new = '''    if False:'''
+must_fail = "bash tests/retroarch-data.test.sh"

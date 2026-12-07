@@ -1,0 +1,6 @@
+# A link in the archive is refused: only plain files and folders are data.
+name = "retroarch-data-links-unpacked"
+file = "lucciola/system_files/usr/libexec/lucciola/retroarch-data"
+old = '''    if kind and kind not in (stat.S_IFREG, stat.S_IFDIR):'''
+new = '''    if False:'''
+must_fail = "bash tests/retroarch-data.test.sh"

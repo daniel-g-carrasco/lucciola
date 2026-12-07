@@ -1,0 +1,10 @@
+# A core of the user's own (downloaded with RetroArch's core updater) is
+# never replaced by a link to the image's.
+name = "retroarch-data-replaces-user-core"
+file = "lucciola/system_files/usr/libexec/lucciola/retroarch-data"
+old = '''        if not os.path.lexists(link):
+            os.symlink(src, link)'''
+new = '''        if os.path.lexists(link):
+            os.unlink(link)
+        os.symlink(src, link)'''
+must_fail = "bash tests/retroarch-data.test.sh"

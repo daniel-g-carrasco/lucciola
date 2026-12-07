@@ -1,0 +1,15 @@
+[Unit]
+Description=Lucciola: fetch the data native RetroArch lacks, and try again without a network
+Documentation=file:///usr/libexec/lucciola/retroarch-data
+
+[Timer]
+# Two minutes after login, then every hour: a login without a network, or
+# a RetroArch update, is caught up within the hour. Wall-clock, not
+# OnUnitActiveSec, which freezes across suspend (margine-brew-upgrade.timer).
+OnStartupSec=2min
+OnCalendar=hourly
+RandomizedDelaySec=10min
+AccuracySec=5min
+
+[Install]
+WantedBy=timers.target

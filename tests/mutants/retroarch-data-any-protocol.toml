@@ -1,0 +1,8 @@
+# The archives come from the network unsigned: HTTPS with TLS 1.2 or newer
+# is the only proof of origin. Without --proto =https and --tlsv1.2 curl
+# would follow any scheme the URL or the environment hands it.
+name = "retroarch-data-any-protocol"
+file = "lucciola/system_files/usr/libexec/lucciola/retroarch-data"
+old = '''"--fail", "--proto", "=https", "--tlsv1.2", '''
+new = '''"--fail", '''
+must_fail = "bash tests/retroarch-data.test.sh"

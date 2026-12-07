@@ -1,0 +1,7 @@
+# A folder already filled by the user (or the Online Updater) and not by
+# Lucciola is left alone, after a RetroArch update too.
+name = "retroarch-data-overwrites-user-data"
+file = "lucciola/system_files/usr/libexec/lucciola/retroarch-data"
+old = '''        elif mine is None:'''
+new = '''        elif False:'''
+must_fail = "bash tests/retroarch-data.test.sh"
