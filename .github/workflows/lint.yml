@@ -176,6 +176,8 @@ jobs:
         # opened lid gives the profile back; on fake systemd-run, gdbus and
         # umbriel. See tests/keep-awake.test.sh.
         run: bash tests/keep-awake.test.sh
+      - name: Two builds of the same tree compared file by file (C13)
+        run: bash tests/compare-builds.test.sh
       - name: Remote login lets in only your tunnels and chosen devices
         # remote-login on stateful fakes of firewall-cmd, nmcli and systemctl:
         # SSH in lucciola-tunnel for private WireGuard profiles only, device

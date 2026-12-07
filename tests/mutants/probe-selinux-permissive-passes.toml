@@ -1,0 +1,7 @@
+# The smoke VM must boot enforcing (register item E3, 2026-12-07): a VM left
+# permissive logs denials but blocks nothing, so the boot proves less.
+name = "probe-selinux-permissive-passes"
+file = ".github/smoke/security-probe.sh"
+old = '''    Enforcing) res selinux-enforcing PASS "the VM boots enforcing" ;;'''
+new = '''    Enforcing|Permissive) res selinux-enforcing PASS "the VM boots enforcing" ;;'''
+must_fail = "bash tests/security-probe.test.sh"

@@ -16,6 +16,21 @@ stable release is cut.
   wants them layers them back. The other setuid and capability programs of
   the base were reviewed and stay (docs/SECURITY-CLAIMS.md, E6).
 
+- **The smoke boot runs SELinux enforcing, and a denial stops the
+  promotion.** The test VM booted permissive because the probe files it
+  adds carried no labels; they are now labelled with the image's own
+  policy, so the VM runs as an install does. A denial outside the test
+  files fails the boot check unless a reviewed allow list names it (empty
+  today). Changes to the smoke files no longer rebuild the image.
+
+### Added (2026-12-07, security review)
+- **A monthly double build.** Once a month the build makes the image twice
+  from the same tree and base, the second time without the cache, and
+  compares the two file by file: content, mode, owner, modification time,
+  extended attributes. A difference is something the build adds that the
+  source does not decide. It is reported in the run summary and does not
+  hold the publish (docs/SECURITY-CLAIMS.md, C13 and E4).
+
 ### Changed (2026-12-07, maintenance)
 - **Renovate is on.** It proposes the updates of the pinned actions, base
   images and tools; patch and minor bumps outside the image merge on green
