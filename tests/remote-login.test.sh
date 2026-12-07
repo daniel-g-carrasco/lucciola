@@ -96,7 +96,7 @@ cat > "$FAKE/nm.json" <<'J'
   "peers": "KEY= allowed-ips=192.168.2.0/24;10.66.66.0/24 endpoint=vpn.example:51820"},
  {"uuid": "u-proton", "type": "wireguard", "name": "Proton: IT#1", "device": "", "zone": "",
   "peers": "KEY= allowed-ips=0.0.0.0/0;::/0 endpoint=1.2.3.4:51820"},
- {"uuid": "u-wifi", "type": "802-11-wireless", "name": "Casetta", "device": "wlp1s0", "zone": "", "peers": ""}]
+ {"uuid": "u-wifi", "type": "802-11-wireless", "name": "HomeNet", "device": "wlp1s0", "zone": "", "peers": ""}]
 J
 # Two rules added by hand on 2026-11-05, in both layers, in FedoraWorkstation:
 # the default zone until the update that made lucciola-public the default.

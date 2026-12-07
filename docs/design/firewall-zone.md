@@ -87,7 +87,7 @@ lucciola-network`, Remote Login and the features all go through it.
 
 1. The first time a network that can be trusted is joined, and at the
    first login after the update for the one in use, a notification:
-   *"Casetta is a public network"*, *"Nothing on this network can reach
+   *"HomeNet is a public network"*, *"Nothing on this network can reach
    this PC. If it is your home or office, trust it: the TV, the phone and
    other computers on it can then reach this PC."*, with the action
    *"I trust this network"* (and a click opens Lucciola System). One
@@ -96,7 +96,7 @@ lucciola-network`, Remote Login and the features all go through it.
    (`lucciola-network-notify.service`, a user service of the graphical
    session; `margine-notify` learned action buttons for it).
 2. Lucciola System, Startup & Security, group **Network**: a switch per
-   network in use, *"Trust Casetta (Wi-Fi)"*, whose subtitle says the
+   network in use, *"Trust HomeNet (Wi-Fi)"*, whose subtitle says the
    effect (*"Trusted: devices on this network can reach this PC"*,
    *"Public: nothing on this network can reach this PC"*). Under it, the
    answer a silent firewall never gives, **why does it not work**: what

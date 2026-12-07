@@ -166,7 +166,7 @@ json.dump({"default": "lucciola-public", "permanent": layer, "runtime": json.loa
 PY
 
 cat > "$FAKE/nm.json" <<'J'
-[{"uuid": "u-home", "type": "802-11-wireless", "name": "Casetta", "device": "wlp1s0", "zone": "", "key": "wpa-psk"},
+[{"uuid": "u-home", "type": "802-11-wireless", "name": "HomeNet", "device": "wlp1s0", "zone": "", "key": "wpa-psk"},
  {"uuid": "u-cable", "type": "802-3-ethernet", "name": "Wired connection 1", "device": "enp0s1", "zone": ""},
  {"uuid": "u-bar", "type": "802-11-wireless", "name": "Bar: free", "device": "", "zone": "", "key": ""},
  {"uuid": "u-owe", "type": "802-11-wireless", "name": "Station", "device": "", "zone": "", "key": "owe"},
@@ -197,11 +197,11 @@ check "what listens: not loopback, not DHCP's or the ephemeral UDP sockets, each
 check "a Wi-Fi with a password may be trusted" [ "$(js 'n["u-home"]["can_trust"]')" = True ]
 check "a cable may not, and says why" [ "$(js 'n["u-cable"]["can_trust"], n["u-cable"]["why_not"]')" = "(False, 'A cable cannot be trusted: this PC cannot tell the cable at home from the one in a hotel')" ]
 run status
-check "plain status says it in words" grep -q '^Wi-Fi Casetta (wlp1s0): public: nothing on this network can reach this PC$' "$T/out"
+check "plain status says it in words" grep -q '^Wi-Fi HomeNet (wlp1s0): public: nothing on this network can reach this PC$' "$T/out"
 check "...and lists what listens" grep -q '^Listening on this PC: 22/tcp, 5353/udp, 8080/tcp (lanterna)$' "$T/out"
 
 run undecided
-check "the session would ask about the Wi-Fi in use, not the cable" [ "$(cat "$T/out")" = $'u-home\tCasetta' ]
+check "the session would ask about the Wi-Fi in use, not the cable" [ "$(cat "$T/out")" = $'u-home\tHomeNet' ]
 mkdir -p "$T/home/state/lucciola"; echo u-home > "$T/home/state/lucciola/network-asked"
 run undecided
 check "...and only once" [ -z "$(cat "$T/out")" ]
@@ -216,7 +216,7 @@ check "NetworkManager refusing is an error, said as such (rc $RC)" bash -c "[ '$
 run trust
 check "trust: the Wi-Fi in use (rc $RC)" [ "$RC" = 0 ]
 check "...lucciola-trusted in its profile" [ "$(nm 'd["u-home"]["zone"]')" = lucciola-trusted ]
-check "...said in its effect" grep -q '^Casetta is trusted: devices on this network can reach this PC$' "$T/out"
+check "...said in its effect" grep -q '^HomeNet is trusted: devices on this network can reach this PC$' "$T/out"
 run status --json
 check "trusted: decided, and what listens above 1024 is reachable, SSH is not" \
   [ "$(js 'n["u-home"]["kind"], n["u-home"]["decided"], [x["port"] for x in n["u-home"]["reachable"]]')" = "('trusted', True, [5353, 8080])" ]
@@ -250,7 +250,7 @@ check "explicitly public is decided, and nothing reaches" [ "$(js 'n["u-home"]["
 # A zone the owner set by hand is named, not judged.
 python3 -I -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d[0]["zone"]="home"; json.dump(d, open(p,"w"))' "$FAKE/nm.json"
 run status
-check "a zone set by hand is named" grep -q '^Wi-Fi Casetta (wlp1s0): in the firewall zone home, set by hand$' "$T/out"
+check "a zone set by hand is named" grep -q '^Wi-Fi HomeNet (wlp1s0): in the firewall zone home, set by hand$' "$T/out"
 
 # ── the features' openings ───────────────────────────────────────────────
 run allow kdeconnect 47984/tcp 48010/udp
