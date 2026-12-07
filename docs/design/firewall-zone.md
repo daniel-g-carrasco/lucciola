@@ -255,11 +255,16 @@ below moves.
   firewall migrated twice; Remote Login's device let in by SSH on a public
   and a trusted network, a stranger refused on both; a TCP listener
   refused on the public zone and reached on the trusted one; Phone's and
-  Sunshine's openings; avahi as above.
+  Sunshine's openings; avahi as above. The Network group of Lucciola
+  System built in a window under GTK's broadway backend, in the same
+  image: its rows, subtitles and switches, and a click that runs `network
+  trust` once (it first ran `trust` and `public` in a loop: fixed, with a
+  test and a mutant). `network watch` on a private session bus: one
+  question, the button's signal leading to `network trust`.
 - Not tried: NetworkManager itself moving an interface between zones
   (simulated with `firewall-cmd --change-interface`, which is what it
   asks firewalld to do), the notification's button in Noctalia, the
-  Lucciola System page in a window, a real update of an installed laptop.
+  window on a real screen, a real update of an installed laptop.
 
 ## The work
 
