@@ -184,6 +184,14 @@ jobs:
         # rules by address, hand-made rules adopted, everything closed by off.
         # See tests/remote-login.test.sh.
         run: bash tests/remote-login.test.sh
+      - name: Every network is public until the owner trusts it
+        # /usr/libexec/lucciola/network on stateful fakes of firewall-cmd,
+        # nmcli and ss: trust and public through the network's profile, no
+        # trust for a cable or a Wi-Fi without a password, one question per
+        # network, the features' ports in the trusted zone alone, the boot
+        # migration out of FedoraWorkstation, and lucciola-public as the
+        # default the build writes. See tests/network.test.sh.
+        run: bash tests/network.test.sh
       - name: The lock screen's Now Playing helper
         # now-playing on a fake busctl: which player is picked, what is said
         # about it, covers only from local files, the three verbs. See

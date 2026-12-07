@@ -1,0 +1,6 @@
+# The smoke boot fails when the default zone is not lucciola-public (claim C9).
+name = "probe-firewall-any-default"
+file = ".github/smoke/security-probe.sh"
+old = '''  if [ "$def" != lucciola-public ]; then'''
+new = '''  if false; then'''
+must_fail = "bash tests/security-probe.test.sh"

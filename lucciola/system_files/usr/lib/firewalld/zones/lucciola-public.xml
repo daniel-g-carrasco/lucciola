@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lucciola: the default zone, for every network the owner has not said
+     they trust (docs/design/firewall-zone.md, decision D2, 2026-12-07).
+     Nothing comes in but DHCPv6 replies and ICMP; replies to what this PC
+     sends (browsing, mail, calls, updates) work as always. No mDNS in
+     either direction: the policy lucciola-public-no-mdns stops the PC
+     announcing its name here. /usr/libexec/lucciola/network says which
+     networks use it, and moves one to lucciola-trusted when asked. -->
+<zone>
+  <short>Lucciola public</short>
+  <description>A network you do not control (café, hotel, train, a network not yet marked as trusted): nothing on it can reach this PC.</description>
+  <service name="dhcpv6-client"/>
+</zone>

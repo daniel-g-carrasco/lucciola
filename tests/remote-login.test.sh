@@ -5,12 +5,16 @@
 # and ip. Covered: status as JSON from off; "on" adopts SSH rules added by
 # hand as devices, starts sshd, allows SSH in lucciola-tunnel, closes the old
 # open-to-everyone service, moves only the private tunnel into the zone (and
-# its interface right away); allow and forget, with their refusals; "off"
-# closes everything and gives the tunnel back, keeping the device list; the
-# old switch's state reads "everyone". Needs python3.
+# its interface right away); device rules in both of Lucciola's zones
+# (public and trusted), the ones left in FedoraWorkstation by the old
+# default moved there (decision D2, 2026-12-07), and in the default zone too
+# when the owner chose another one; allow and forget, with their refusals;
+# "off" closes everything and gives the tunnel back, keeping the device
+# list; the old switch's state reads "everyone". Needs python3.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RL="$ROOT/lucciola/system_files/usr/libexec/lucciola/remote-login"
+export REMOTE_LOGIN_NETWORK="$ROOT/lucciola/system_files/usr/libexec/lucciola/network"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 fails=0
 check() { local n="$1"; shift; if "$@"; then echo "ok   $n"; else echo "FAIL $n"; sed 's/^/     /' "$T/out" 2>/dev/null | tail -n 12; fails=$((fails+1)); fi; }
@@ -25,7 +29,7 @@ st = json.load(open(path)) if os.path.exists(path) else {}
 args = sys.argv[1:]
 layer = "permanent" if "--permanent" in args else "runtime"
 args = [a for a in args if a != "--permanent"]
-zone = "FedoraWorkstation"
+zone = st.get("default", "lucciola-public")
 for a in args:
     if a.startswith("--zone="):
         zone = a.split("=", 1)[1]
@@ -48,6 +52,10 @@ for a in args:
         yes = a.split("=", 1)[1] in z["services"]; out, rc = ("yes" if yes else "no"), (0 if yes else 1)
     elif a == "--list-rich-rules":
         out = "\n".join(z["rules"])
+    elif a == "--get-default-zone":
+        out = st.get("default", "lucciola-public")
+    elif a == "--state":
+        out = "running"
 json.dump(st, open(path, "w"))
 open(os.path.join(os.environ["FAKE"], "fw.log"), "a").write(" ".join(sys.argv[1:]) + "\n")
 if out:
@@ -90,19 +98,25 @@ cat > "$FAKE/nm.json" <<'J'
   "peers": "KEY= allowed-ips=0.0.0.0/0;::/0 endpoint=1.2.3.4:51820"},
  {"uuid": "u-wifi", "type": "802-11-wireless", "name": "Casetta", "device": "wlp1s0", "zone": "", "peers": ""}]
 J
-# Two rules added by hand on 2026-11-05, in both layers.
+# Two rules added by hand on 2026-11-05, in both layers, in FedoraWorkstation:
+# the default zone until the update that made lucciola-public the default.
 python3 - "$FAKE/fw.json" <<'PY'
 import json, sys
 rules = ['rule family="ipv4" source address="192.168.2.85/32" service name="ssh" accept',
          'rule family="ipv4" source address="10.66.66.7/32" service name="ssh" accept']
 z = {"services": ["dhcpv6-client"], "rules": rules, "interfaces": []}
-json.dump({"permanent": {"FedoraWorkstation": dict(z)}, "runtime": {"FedoraWorkstation": dict(z)}}, open(sys.argv[1], "w"))
+json.dump({"default": "lucciola-public", "permanent": {"FedoraWorkstation": dict(z)},
+           "runtime": {"FedoraWorkstation": dict(z)}}, open(sys.argv[1], "w"))
 PY
 
 export REMOTE_LOGIN_TEST=1 REMOTE_LOGIN_DEVICES="$T/etc/devices"
 run() { RC=0; PATH="$T/bin:/usr/bin:/bin" USER=daniel python3 -I "$RL" "$@" > "$T/out" 2>&1 || RC=$?; }
 js() { python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2], {"d": d}))' "$T/out" "$1"; }
 fw() { python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2], {"d": d}))' "$FAKE/fw.json" "$1"; }
+# rules LAYER ZONE: how many SSH device rules a zone holds
+rules() { fw "len(d[\"$1\"].get(\"$2\", {}).get(\"rules\", []))"; }
+has() { fw "any(\"$3\" in r for r in d[\"$1\"].get(\"$2\", {}).get(\"rules\", []))"; }
+ssh_anywhere() { fw 'any("ssh" in z["services"] for layer in ("permanent", "runtime") for n, z in d[layer].items() if n != "lucciola-tunnel")'; }
 nm() { python3 -I -c 'import json,sys; d={c["uuid"]: c for c in json.load(open(sys.argv[1]))}; print(eval(sys.argv[2], {"d": d}))' "$FAKE/nm.json" "$1"; }
 
 run status --json
@@ -118,8 +132,10 @@ check "on (rc $RC)" [ "$RC" = 0 ]
 check "the hand-made rules became devices" bash -c "grep -qx '192.168.2.85 Added by hand' '$T/etc/devices' && grep -qx '10.66.66.7 Added by hand' '$T/etc/devices'"
 check "sshd started" [ "$(cat "$FAKE/sshd")" = active ]
 check "SSH allowed in lucciola-tunnel, both layers" [ "$(fw '"ssh" in d["permanent"]["lucciola-tunnel"]["services"] and "ssh" in d["runtime"]["lucciola-tunnel"]["services"]')" = True ]
-check "SSH not open to the whole default zone" [ "$(fw '"ssh" in d["permanent"]["FedoraWorkstation"]["services"] or "ssh" in d["runtime"]["FedoraWorkstation"]["services"]')" = False ]
-check "device rules kept, in both layers" [ "$(fw 'len(d["permanent"]["FedoraWorkstation"]["rules"]), len(d["runtime"]["FedoraWorkstation"]["rules"])')" = "(2, 2)" ]
+check "SSH not open to the whole of any zone" [ "$(ssh_anywhere)" = False ]
+check "device rules in the public zone, both layers" [ "$(rules permanent lucciola-public)$(rules runtime lucciola-public)" = 22 ]
+check "...and in the trusted zone, both layers" [ "$(rules permanent lucciola-trusted)$(rules runtime lucciola-trusted)" = 22 ]
+check "...and moved out of FedoraWorkstation, the old default" [ "$(rules permanent FedoraWorkstation)$(rules runtime FedoraWorkstation)" = 00 ]
 check "the private tunnel moved to the zone, now and for its next connection" [ "$(nm 'd["u-home"]["zone"]')$(fw 'd["runtime"]["lucciola-tunnel"]["interfaces"]')" = "lucciola-tunnel['wg-home']" ]
 check "the full-route VPN and the Wi-Fi untouched" [ "$(nm 'd["u-proton"]["zone"] + d["u-wifi"]["zone"]')" = "" ]
 run status --json
@@ -129,7 +145,8 @@ check "plain status names who and how" bash -c "grep -q 'ON: your tunnels' '$T/o
 
 run allow 192.168.2.40 "Windows PC (home)"
 check "allow a device (rc $RC)" [ "$RC" = 0 ]
-check "it is listed and allowed at once" bash -c "grep -qx '192.168.2.40 Windows PC (home)' '$T/etc/devices' && [ \"\$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(any(\"192.168.2.40\" in r for r in d[\"runtime\"][\"FedoraWorkstation\"][\"rules\"]))' '$FAKE/fw.json')\" = True ]"
+check "it is listed" grep -qx '192.168.2.40 Windows PC (home)' "$T/etc/devices"
+check "...and allowed at once, on public and trusted networks" [ "$(has runtime lucciola-public 192.168.2.40)$(has runtime lucciola-trusted 192.168.2.40)$(has permanent lucciola-public 192.168.2.40)" = TrueTrueTrue ]
 run allow 192.168.2.40/32 "Windows PC"
 check "the same address again replaces its name" [ "$(grep -c '^192.168.2.40 ' "$T/etc/devices")$(grep -c 'Windows PC$' "$T/etc/devices")" = "11" ]
 run allow 0.0.0.0/0 "Everyone"
@@ -150,18 +167,27 @@ check "forgetting an unknown address says so (rc $RC)" bash -c "[ '$RC' != 0 ] &
 run off
 check "off (rc $RC)" [ "$RC" = 0 ]
 check "sshd stopped" [ "$(cat "$FAKE/sshd")" = inactive ]
-check "nothing lets SSH in any more" [ "$(fw '"ssh" in d["permanent"]["lucciola-tunnel"]["services"] or "ssh" in d["runtime"]["lucciola-tunnel"]["services"] or bool(d["permanent"]["FedoraWorkstation"]["rules"] + d["runtime"]["FedoraWorkstation"]["rules"])')" = False ]
+check "nothing lets SSH in any more" [ "$(fw 'any("ssh" in z["services"] or z["rules"] for layer in ("permanent", "runtime") for z in d[layer].values())')" = False ]
 check "the tunnel went back to the default zone" [ "$(nm 'd["u-home"]["zone"]')$(fw 'd["runtime"]["lucciola-tunnel"]["interfaces"]')" = "[]" ]
 check "the device list survives off" [ "$(grep -c -v '^#' "$T/etc/devices")" = 3 ]
 run on
-check "on again restores the devices from the list" [ "$(fw 'len(d["runtime"]["FedoraWorkstation"]["rules"])')" = 3 ]
+check "on again restores the devices from the list, in both zones" [ "$(rules runtime lucciola-public)$(rules runtime lucciola-trusted)" = 33 ]
 
 # The old switch: sshd on and SSH in the default zone, open to every network.
 PATH="$T/bin:/usr/bin:/bin" firewall-cmd --add-service=ssh >/dev/null
 run status --json
 check "the old way reads 'everyone'" [ "$(js 'd["state"]')" = everyone ]
 run on
-check "on closes the open-to-everyone service" [ "$(fw '"ssh" in d["runtime"]["FedoraWorkstation"]["services"]')" = False ]
+check "on closes the open-to-everyone service" [ "$(ssh_anywhere)" = False ]
+
+# An owner who kept another default zone (their own firewalld.conf, which
+# the update does not replace): devices are let in there too, and the rules
+# there are not taken away.
+python3 -I -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["default"]="home"; json.dump(d, open(p,"w"))' "$FAKE/fw.json"
+run on
+check "a default zone of the owner's own gets the device rules too" [ "$(rules permanent home)$(rules runtime home)$(rules runtime lucciola-public)" = 333 ]
+run forget 192.168.3.0/24
+check "...and forget clears it from every zone" [ "$(rules runtime home)$(rules runtime lucciola-public)$(rules runtime lucciola-trusted)" = 222 ]
 
 run bogus; check "an unknown verb is refused (rc $RC)" [ "$RC" = 2 ]
 

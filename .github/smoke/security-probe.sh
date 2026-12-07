@@ -77,6 +77,39 @@ selinux_res() {  # MODE AVC_FILE ALLOW_FILE
     res selinux-denials FAIL "$(printf '%s\n' "$left" | wc -l) distinct; top: $(printf '%s\n' "$left" | head -3 | tr '\n' '|' | cut -c1-260)"
   fi
 }
+# The firewall (claim C9, decision D2, item E8, GATING since it was written,
+# 2026-12-07): the default zone is lucciola-public, which lets in nothing but
+# DHCPv6; the policy that keeps mDNS from leaving to a public network is
+# active; and no listener on a non-loopback address is reachable through the
+# default zone. The expected names are written here on purpose, not read
+# from /usr/libexec/lucciola/network: this checks the image, not itself.
+firewall_res() {  # DEFAULT_ZONE ZONE_INFO POLICY_INFO OPEN_LISTENERS
+  local def="$1" info="$2" policy="$3" open="$4" extra
+  if [ "$def" != lucciola-public ]; then
+    res firewall-zone FAIL "the default zone is ${def:-unknown}, not lucciola-public"
+  else
+    extra="$(sed -n -e 's/^[[:space:]]*services:[[:space:]]*//p' "$info" 2>/dev/null | tr ' ' '\n' | grep -vx -e dhcpv6-client -e '' | tr '\n' ' ')"
+    extra+="$(sed -n -e 's/^[[:space:]]*ports:[[:space:]]*//p' "$info" 2>/dev/null)"
+    if [ ! -s "$info" ]; then
+      res firewall-zone FAIL "firewalld did not describe $def"
+    elif [ -n "${extra// /}" ]; then
+      res firewall-zone FAIL "$def lets in more than DHCPv6: ${extra}"
+    else
+      res firewall-zone PASS "default zone $def, only DHCPv6 comes in"
+    fi
+  fi
+  if grep -q '(active)' "$policy" 2>/dev/null && grep -qE 'egress-zones:[[:space:]]*lucciola-public' "$policy" \
+     && grep -q 'destination address="224.0.0.251" port port="5353" protocol="udp" drop' "$policy"; then
+    res firewall-mdns PASS "no mDNS leaves to a public network"
+  else
+    res firewall-mdns FAIL "the policy lucciola-public-no-mdns is missing or inactive"
+  fi
+  if [ -s "$open" ]; then
+    res firewall-reach FAIL "reachable from a public network: $(tr '\n' ' ' < "$open")"
+  else
+    res firewall-reach PASS "no listener is reachable from a public network"
+  fi
+}
 # PROBE_FUNCTIONS_ONLY=1: stop here when sourced (tests/security-probe.test.sh).
 if [ "${PROBE_FUNCTIONS_ONLY:-0}" = 1 ]; then return 0 2>/dev/null || exit 0; fi
 
@@ -170,6 +203,18 @@ while read -r proto addr; do
   lfail=1
 done < <(ss -H -tlnu 2>/dev/null | awk '{print $1, $5}' | sort -u)
 [ "$lfail" = 0 ] && res listeners PASS "only allowed ports on non-loopback addresses"
+
+# 7b. The firewall: firewall_res above, on what firewalld says in the VM.
+fw_def="$(firewall-cmd --get-default-zone 2>/dev/null || true)"
+firewall-cmd --info-zone="${fw_def:-none}" > /tmp/fw-zone.txt 2>/dev/null || : > /tmp/fw-zone.txt
+firewall-cmd --info-policy=lucciola-public-no-mdns > /tmp/fw-policy.txt 2>/dev/null || : > /tmp/fw-policy.txt
+: > /tmp/fw-open.txt
+while read -r proto addr; do
+  case "$addr" in 127.*|"[::1]"*|*%lo:*) continue ;; esac
+  port="${addr##*:}"
+  [ "$(firewall-cmd --zone="${fw_def:-none}" --query-port="$port/$proto" 2>/dev/null)" = yes ] && echo "$proto $port" >> /tmp/fw-open.txt
+done < <(ss -H -tlnu 2>/dev/null | awk '{print $1, $5}' | sort -u)
+firewall_res "$fw_def" /tmp/fw-zone.txt /tmp/fw-policy.txt /tmp/fw-open.txt
 
 # 8. Failed units: a failed unit of ours (margine-*, lucciola-*, mok-enroll*)
 #    fails the gate, others are reported.

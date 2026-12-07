@@ -1,0 +1,17 @@
+[Unit]
+Description=Lucciola: move what was opened in Fedora's firewall zone to Lucciola's
+Documentation=file:///usr/libexec/lucciola/network
+# Installs from before 2026-12 opened Phone's and Sunshine's ports, Remote
+# Login's devices and the owner's own rules in FedoraWorkstation, the default
+# zone then. With lucciola-public the default, they move to Lucciola's zones
+# (/usr/libexec/lucciola/network migrate): at every boot, and nothing is left
+# to move after the first. An owner who chose another default zone keeps
+# their firewall as it is.
+After=firewalld.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/lucciola/network migrate
+
+[Install]
+WantedBy=multi-user.target

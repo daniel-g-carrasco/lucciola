@@ -1,0 +1,7 @@
+# No mDNS leaves this PC towards a public network: the policy's egress zone
+# is the public one.
+name = "mdns-policy-wrong-zone"
+file = "lucciola/system_files/usr/lib/firewalld/policies/lucciola-public-no-mdns.xml"
+old = '''  <egress-zone name="lucciola-public"/>'''
+new = '''  <egress-zone name="lucciola-trusted"/>'''
+must_fail = "bash tests/network.test.sh"

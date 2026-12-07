@@ -1219,7 +1219,8 @@ lucciola-docker ACTION="install":
 
 # The phone link: KDE Connect's service, tray indicator and Files extension
 # as a layer (kdeconnectd brings Qt6 and KF6, about 260 MB: not in the
-# image), the firewall service, an autostart entry for the indicator. The
+# image), the firewall service on trusted networks, an autostart entry for
+# the indicator. The
 # Phone row of Lucciola System does the same through the same helper.
 # Phone link (KDE Connect): install (default) / remove / status.
 [group('Lucciola')]
@@ -1236,7 +1237,8 @@ lucciola-phone ACTION="install":
         cat <<'EOF'
     == Lucciola phone link (KDE Connect) ==
     Your Android phone and this PC together, with the KDE Connect app on the
-    phone (Google Play or F-Droid), on the same Wi-Fi:
+    phone (Google Play or F-Droid), on the same Wi-Fi, one you trust
+    (ujust lucciola-network trust):
       - the phone's notifications here, and this PC's on the phone
       - one clipboard for both
       - files, photos and links in a tap, either way; the phone's storage in Files
@@ -1246,7 +1248,8 @@ lucciola-phone ACTION="install":
     This layers kdeconnectd, kde-connect (indicator and command line),
     kde-connect-nautilus and fuse-sshfs with rpm-ostree (about 260 MB,
     active after a restart), adds an autostart entry for the tray indicator
-    and the kdeconnect service to the firewall (ports 1714-1764).
+    and the kdeconnect service to the firewall (ports 1714-1764) on trusted
+    networks: on a public one nothing reaches this PC.
     Mouse and keyboard from the phone go through the RemoteDesktop portal
     (xdg-desktop-portal-luminous, in the image).
     Layered packages are reapplied on every system update. To undo:
@@ -1259,6 +1262,23 @@ lucciola-phone ACTION="install":
         echo "Phone link layered. Reboot; then open KDE Connect on the phone and pair:"
         echo "the request arrives as a notification here, and both sides show the same key." ;;
       *) echo "usage: ujust lucciola-phone [install|remove|status]"; exit 2 ;;
+    esac
+
+# Which networks this PC trusts (decision D2, docs/design/firewall-zone.md).
+# Every network is public until you trust it: nothing on it can reach this
+# PC. On a trusted one (home, office) the TV, the phone and other computers
+# can. The notification at the first connection and Lucciola System
+# (Startup & Security, Network) use the same helper.
+# Network trust: status (default) / trust / public, the Wi-Fi in use or a profile's UUID.
+[group('Lucciola')]
+lucciola-network ACTION="status" UUID="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    uuid='{{ UUID }}'
+    case "{{ ACTION }}" in
+      status) /usr/libexec/lucciola/network status ;;
+      trust|public) /usr/libexec/lucciola/network "{{ ACTION }}" ${uuid:+"$uuid"} ;;
+      *) echo "usage: ujust lucciola-network [status|trust|public] [UUID]"; exit 2 ;;
     esac
 
 # Tailscale on demand. Not in the image since 2026-10-10: it ran a daemon
@@ -1649,7 +1669,9 @@ lucciola-sunshine:
       2. enables uinput + a udev rule, so Sunshine can create the virtual
          gamepad/keyboard/mouse for the remote client
       3. grants the Flatpak device access + runs its bundled setup helper
-      4. opens the Sunshine firewall ports (47984-48010, TCP + UDP)
+      4. opens the Sunshine firewall ports (47984-48010, TCP + UDP) on
+         trusted networks (ujust lucciola-network trust); on a public
+         network nothing reaches this PC
     Heads-up:
       - This is a first cut, not yet validated end-to-end. If
         something is off, please report it.

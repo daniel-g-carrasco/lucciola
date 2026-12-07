@@ -991,6 +991,62 @@ def ssh_device_problem(address, name):
     return ""
 
 
+# ── network trust: /usr/libexec/lucciola/network status --json ──────────
+NETWORK_EMPTY = {"default_zone": "", "networks": [], "listening": [], "unknown": True}
+
+
+def network_status(json_text):
+    """The helper's JSON, with every key present; unknown when it did not
+    answer."""
+    try:
+        data = json.loads(json_text or "")
+    except json.JSONDecodeError:
+        data = None
+    if not isinstance(data, dict):
+        return dict(NETWORK_EMPTY)
+    return {**NETWORK_EMPTY, **data, "unknown": False}
+
+
+def network_title(net):
+    kind = "Wi-Fi" if net.get("type") == "wifi" else "Cable"
+    return f"{net.get('name') or kind} ({kind})"
+
+
+def network_phrase(net):
+    """The network's switch: what its zone means, in its effect."""
+    kind = net.get("kind")
+    if kind == "trusted":
+        return "Trusted: devices on this network can reach this PC"
+    if kind == "public":
+        if not net.get("can_trust"):
+            return f"Public: nothing on this network can reach this PC. {net.get('why_not', '')}".rstrip()
+        return ("Public: nothing on this network can reach this PC. Trust it at home or at the office, "
+                "so the TV, the phone and other computers on it can")
+    return f"In the firewall zone {net.get('effective_zone') or 'unknown'}, " + ("set by hand" if net.get("zone") else "the default")
+
+
+def listener_name(item):
+    what = f"{item.get('port')}/{item.get('proto')}"
+    return f"{item['program']} ({what})" if item.get("program") else what
+
+
+def listening_phrase(st):
+    """Why something does not work: what listens on this PC, and which
+    network in use can reach it."""
+    listen = st.get("listening") or []
+    if not listen:
+        return "Nothing on this PC listens for other computers"
+    text = "Listening: " + ", ".join(listener_name(x) for x in listen) + "."
+    for net in st.get("networks") or []:
+        reach = net.get("reachable") or []
+        name = net.get("name") or "this network"
+        if net.get("kind") == "public":
+            text += f" Nothing on {name} can reach them."
+        elif reach:
+            text += f" Reachable from {name}: " + ", ".join(listener_name(x) for x in reach) + "."
+    return text
+
+
 def parse_keyring_status(text):
     """`lucciola-keyring status` -> {'unlocked': bool|None, 'at_login': ...}.
     at_login: 'tpm-used' (credential present and used at this login),

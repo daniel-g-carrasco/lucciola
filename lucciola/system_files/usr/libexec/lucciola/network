@@ -1,0 +1,541 @@
+#!/usr/bin/python3
+"""lucciola network: which networks this PC trusts, and what that changes.
+
+    network status [--json]     the networks in use, their zone, what listens
+                                and what each network can reach (no root)
+    network trust [UUID]        the Wi-Fi in use (or UUID) becomes trusted
+    network public [UUID]       ...or public again (no root: NetworkManager
+                                lets a local administrator change it)
+    network undecided           the networks the session would ask about now
+    network watch               the session's notifier (lucciola-network-notify)
+    network zones               Lucciola's two zones ("public NAME", "trusted NAME")
+    network allow ITEM...       open a firewalld service or PORT/PROTO on
+                                trusted networks only (root: Phone, Sunshine)
+    network deny ITEM...        close it again (root)
+    network allowed ITEM        exit 0 when it is open on trusted networks
+    network migrate             at boot (root): what was opened in Fedora's
+                                FedoraWorkstation zone moves to Lucciola's
+
+Two zones (decision D2, docs/design/firewall-zone.md, 2026-12-07):
+lucciola-public, the default, lets nothing in but DHCPv6 and sends no mDNS;
+lucciola-trusted is Fedora's FedoraWorkstation zone without SSH. A network is
+public until the owner trusts it; the choice is the network's own
+NetworkManager profile (connection.zone), so it follows the network, and
+NetworkManager applies it at once to a network in use. Only a Wi-Fi with a
+password can be trusted: a cable is a port, not a network (the hotel's cable
+and the home one look the same to this PC), and on a Wi-Fi without a
+password anyone nearby can pose as it.
+
+Every reader of this (ujust lucciola-network, Lucciola System, the
+notification, remote-login and the features' firewall ports) goes through
+this file: the zone names live here and in the zone files, nowhere else.
+"""
+
+import ipaddress
+import json
+import os
+import re
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+
+PUBLIC = "lucciola-public"
+TRUSTED = "lucciola-trusted"
+# Fedora's zone, the default until 2026-12: what features and the owner
+# opened there moves to the zones above (migrate).
+LEGACY = "FedoraWorkstation"
+LEGACY_XML = os.environ.get("NETWORK_LEGACY_XML", "/usr/lib/firewalld/zones/FedoraWorkstation.xml")
+NOTIFY = os.environ.get("NETWORK_NOTIFY", "/usr/libexec/margine/margine-notify")
+SYSTEM_GUI = os.environ.get("NETWORK_SYSTEM_GUI", "/usr/libexec/margine/system-gui")
+STATE_DIR = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "lucciola")
+ASKED = os.path.join(STATE_DIR, "network-asked")
+PORT_RANGE = os.environ.get("NETWORK_PORT_RANGE", "/proc/sys/net/ipv4/ip_local_port_range")
+# NetworkManager's own DHCP clients: sockets that take the server's answer,
+# not services anyone else can use.
+CLIENT_PORTS = {("udp", 68), ("udp", 546)}
+
+LAN_TYPES = {"802-11-wireless": "wifi", "802-3-ethernet": "cable"}
+# Wi-Fi security that needs a password or a certificate to join. Not
+# "none" (open, or WEP), not "owe" (encrypted, but anyone may join).
+SECURE_WIFI = ("wpa-psk", "sae", "wpa-eap", "wpa-eap-suite-b-192")
+WHY_NOT = {
+    "cable": "A cable cannot be trusted: this PC cannot tell the cable at home from the one in a hotel",
+    "open": "A Wi-Fi without a password cannot be trusted: anyone nearby can join it, or pose as it",
+}
+SERVICE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
+PORT = re.compile(r"^([0-9]{1,5})(?:-([0-9]{1,5}))?/(tcp|udp)$")
+
+
+def run(argv):
+    try:
+        res = subprocess.run(argv, text=True, capture_output=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return 1, "", str(exc)
+    return res.returncode, res.stdout, res.stderr
+
+
+def say(text):
+    print(text, flush=True)
+
+
+def split_terse(line):
+    """nmcli -t fields: ':' separates, '\\:' is a colon inside a field."""
+    fields, cur, i = [], "", 0
+    while i < len(line):
+        if line[i] == "\\" and i + 1 < len(line):
+            cur += line[i + 1]
+            i += 2
+            continue
+        if line[i] == ":":
+            fields.append(cur)
+            cur = ""
+        else:
+            cur += line[i]
+        i += 1
+    fields.append(cur)
+    return fields
+
+
+# ── what the firewall lets in ────────────────────────────────────────────
+
+def default_zone():
+    rc, out, _ = run(["firewall-cmd", "--get-default-zone"])
+    return out.strip() if rc == 0 else ""
+
+
+def parse_ports(text):
+    """'1025-65535/tcp 5353/udp' -> [(1025, 65535, 'tcp'), (5353, 5353, 'udp')]"""
+    found = []
+    for word in (text or "").split():
+        m = PORT.match(word)
+        if m:
+            low = int(m.group(1))
+            found.append((low, int(m.group(2) or low), m.group(3)))
+    return found
+
+
+def info_value(info, key):
+    """A '  key: value' line of `firewall-cmd --info-zone` or `--info-service`."""
+    m = re.search(rf"^\s*{re.escape(key)}:[ \t]*(.*)$", info or "", re.M)
+    return m.group(1).strip() if m else ""
+
+
+def zone_openings(zone, cache):
+    """The port ranges a zone lets in from anyone: its ports and the ports
+    of its services (rich rules from one address are not anyone)."""
+    if zone not in cache:
+        _, info, _ = run(["firewall-cmd", f"--info-zone={zone}"])
+        ranges = parse_ports(info_value(info, "ports"))
+        for service in info_value(info, "services").split():
+            _, sinfo, _ = run(["firewall-cmd", f"--info-service={service}"])
+            ranges += parse_ports(info_value(sinfo, "ports"))
+        cache[zone] = ranges
+    return cache[zone]
+
+
+def lets_in(ranges, proto, port):
+    return any(low <= port <= high and p == proto for low, high, p in ranges)
+
+
+# ── what listens ─────────────────────────────────────────────────────────
+
+def ephemeral_low():
+    try:
+        with open(PORT_RANGE, encoding="ascii") as fh:
+            return int(fh.read().split()[0])
+    except (OSError, ValueError, IndexError):
+        return 32768
+
+
+def listening():
+    """Sockets another computer could reach if the firewall let it: TCP
+    listeners and bound UDP sockets, not on loopback. UDP sockets in the
+    ephemeral range are left out: those are programs asking (a browser, a
+    DNS lookup), not answering, and so are the DHCP clients' sockets. The
+    program is named when ss may say it (the user's own)."""
+    rc, out, _ = run(["ss", "-H", "-tulnp"])
+    low = ephemeral_low()
+    found = {}
+    for line in out.splitlines() if rc == 0 else []:
+        words = line.split()
+        if len(words) < 5:
+            continue
+        proto, local = words[0], words[4]
+        address, _, port = local.rpartition(":")
+        if proto not in ("tcp", "udp") or not port.isdigit():
+            continue
+        host = address.strip("[]").split("%")[0]
+        try:
+            if host not in ("*", "") and ipaddress.ip_address(host).is_loopback:
+                continue
+        except ValueError:
+            continue
+        if "%lo" in address or (proto == "udp" and int(port) >= low) or (proto, int(port)) in CLIENT_PORTS:
+            continue
+        m = re.search(r'users:\(\("([^"]+)"', line)
+        key = (proto, int(port))
+        entry = found.setdefault(key, {"proto": proto, "port": int(port), "program": ""})
+        if m and not entry["program"]:
+            entry["program"] = m.group(1)
+    return [found[k] for k in sorted(found, key=lambda k: (k[1], k[0]))]
+
+
+# ── networks ─────────────────────────────────────────────────────────────
+
+def profile_value(uuid, field):
+    rc, out, _ = run(["nmcli", "-g", field, "connection", "show", uuid])
+    return out.strip() if rc == 0 else ""
+
+
+def networks():
+    """The local networks in use, Wi-Fi and cable: [{uuid, name, type,
+    device, zone (set in the profile, '' = the default), key_mgmt}]."""
+    rc, out, _ = run(["nmcli", "-t", "-f", "UUID,TYPE,NAME,DEVICE", "connection", "show", "--active"])
+    found = []
+    for line in out.splitlines() if rc == 0 else []:
+        f = split_terse(line)
+        if len(f) < 4 or f[1] not in LAN_TYPES:
+            continue
+        net = {"uuid": f[0], "name": f[2], "type": LAN_TYPES[f[1]], "device": f[3],
+               "zone": profile_value(f[0], "connection.zone"), "key_mgmt": ""}
+        if net["type"] == "wifi":
+            net["key_mgmt"] = profile_value(f[0], "802-11-wireless-security.key-mgmt")
+        found.append(net)
+    return found
+
+
+def judge(net, default):
+    """A network as the owner reads it: trusted, public or other (a zone set
+    by hand), whether that was decided, whether it may be trusted."""
+    effective = net["zone"] or default
+    kind = {TRUSTED: "trusted", PUBLIC: "public"}.get(effective, "other")
+    if net["type"] == "cable":
+        why = "cable"
+    elif net["key_mgmt"] not in SECURE_WIFI:
+        why = "open"
+    else:
+        why = ""
+    return {**net, "effective_zone": effective, "kind": kind,
+            "decided": net["zone"] in (TRUSTED, PUBLIC), "can_trust": not why,
+            "why_not": WHY_NOT.get(why, "")}
+
+
+def status():
+    default = default_zone()
+    listen = listening()
+    cache = {}
+    nets = []
+    for net in networks():
+        net = judge(net, default)
+        ranges = zone_openings(net["effective_zone"], cache) if net["effective_zone"] else []
+        net["reachable"] = [x for x in listen if lets_in(ranges, x["proto"], x["port"])]
+        nets.append(net)
+    return {"default_zone": default, "public_zone": PUBLIC, "trusted_zone": TRUSTED,
+            "networks": nets, "listening": listen}
+
+
+def describe(x):
+    return f"{x['port']}/{x['proto']}" + (f" ({x['program']})" if x["program"] else "")
+
+
+def print_status(st):
+    if not st["networks"]:
+        say("No Wi-Fi or cable in use.")
+    for n in st["networks"]:
+        if n["kind"] == "trusted":
+            words = "trusted: devices on this network can reach this PC"
+        elif n["kind"] == "public":
+            words = "public: nothing on this network can reach this PC"
+        else:
+            words = f"in the firewall zone {n['effective_zone'] or 'unknown'}, " + ("set by hand" if n["zone"] else "the default")
+        kind = "Wi-Fi" if n["type"] == "wifi" else "Cable"
+        say(f"{kind} {n['name']} ({n['device']}): {words}")
+        if n["kind"] != "trusted" and not n["can_trust"]:
+            say(f"  {n['why_not']}.")
+        if n["reachable"]:
+            say("  Reachable from it: " + ", ".join(describe(x) for x in n["reachable"]))
+    if st["listening"]:
+        say("Listening on this PC: " + ", ".join(describe(x) for x in st["listening"]))
+    else:
+        say("Nothing on this PC listens for other computers.")
+
+
+# ── the owner's choice (NetworkManager, no root) ─────────────────────────
+
+def pick(uuid):
+    nets = [judge(n, "") for n in networks()]
+    if uuid:
+        found = [n for n in nets if n["uuid"] == uuid]
+        if not found:
+            # a saved network not in use: trust it ahead of time
+            ctype = profile_value(uuid, "connection.type")
+            if ctype not in LAN_TYPES:
+                raise SystemExit(f"network: {uuid} is not a saved Wi-Fi or cable")
+            net = {"uuid": uuid, "name": profile_value(uuid, "connection.id") or uuid, "type": LAN_TYPES[ctype],
+                   "device": "", "zone": profile_value(uuid, "connection.zone"),
+                   "key_mgmt": profile_value(uuid, "802-11-wireless-security.key-mgmt") if ctype == "802-11-wireless" else ""}
+            return judge(net, "")
+        return found[0]
+    wifi = [n for n in nets if n["type"] == "wifi"]
+    if len(wifi) == 1:
+        return wifi[0]
+    if not nets:
+        raise SystemExit("network: no Wi-Fi or cable in use")
+    raise SystemExit("network: say which network (its UUID, from `nmcli connection show --active`)")
+
+
+def set_zone(uuid, zone):
+    rc, out, err = run(["nmcli", "connection", "modify", uuid, "connection.zone", zone])
+    if rc != 0:
+        raise SystemExit(f"network: NetworkManager refused: {err.strip() or out.strip()}")
+
+
+def trust(uuid=None):
+    net = pick(uuid)
+    if not net["can_trust"]:
+        raise SystemExit(f"network: {net['name']}: {net['why_not']}")
+    set_zone(net["uuid"], TRUSTED)
+    say(f"{net['name']} is trusted: devices on this network can reach this PC")
+    return net
+
+
+def public(uuid=None):
+    net = pick(uuid)
+    set_zone(net["uuid"], PUBLIC)
+    say(f"{net['name']} is public: nothing on this network can reach this PC")
+    return net
+
+
+# ── the notification ─────────────────────────────────────────────────────
+
+def read_asked():
+    try:
+        with open(ASKED, encoding="utf-8") as fh:
+            return {line.strip() for line in fh if line.strip()}
+    except OSError:
+        return set()
+
+
+def remember_asked(uuid):
+    asked = read_asked() | {uuid}
+    os.makedirs(STATE_DIR, exist_ok=True)
+    tmp = ASKED + ".new"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write("".join(f"{u}\n" for u in sorted(asked)))
+    os.replace(tmp, ASKED)
+
+
+def undecided(st=None):
+    """Networks in use that may be trusted, that nobody decided about (no
+    zone in their profile) and that this user was not asked about yet."""
+    st = st or status()
+    asked = read_asked()
+    return [n for n in st["networks"] if n["can_trust"] and not n["decided"] and n["uuid"] not in asked]
+
+
+def ask(net):
+    """The notification for one network; its id, or None when no
+    notification daemon answered (ask again at the next change)."""
+    rc, out, _ = run([NOTIFY, "-i", "network-wireless-symbolic", "-A", "trust:I trust this network",
+                      "-A", "default:Open Lucciola System",
+                      f"{net['name']} is a public network",
+                      "Nothing on this network can reach this PC. If it is your home or office, trust it: "
+                      "the TV, the phone and other computers on it can then reach this PC."])
+    ident = out.strip()
+    return int(ident) if rc == 0 and ident.isdigit() else None
+
+
+def watch():
+    """Ask about each new network once, at login and whenever the networks
+    in use change; act on the notification's buttons."""
+    from gi.repository import Gio, GLib
+
+    pending = {}
+    timer = [0]
+
+    def check():
+        timer[0] = 0
+        for net in undecided():
+            ident = ask(net)
+            if ident is None:
+                break
+            remember_asked(net["uuid"])
+            pending[ident] = net
+        return False
+
+    def soon(*_args):
+        if timer[0]:
+            GLib.source_remove(timer[0])
+        timer[0] = GLib.timeout_add_seconds(3, check)
+
+    def nm_changed(_conn, _sender, _path, _iface, _signal, params):
+        _, changed, _ = params.unpack()
+        if {"ActiveConnections", "PrimaryConnection"} & set(changed):
+            soon()
+
+    def action(_conn, _sender, _path, _iface, _signal, params):
+        ident, key = params.unpack()
+        net = pending.pop(ident, None)
+        if net is None:
+            return
+        if key == "trust":
+            try:
+                trust(net["uuid"])
+                run([NOTIFY, "-i", "network-wireless-symbolic", f"{net['name']} is trusted",
+                     "Devices on this network can reach this PC. Lucciola System, Startup & Security, makes it public again."])
+            except SystemExit as exc:
+                run([NOTIFY, "-i", "dialog-warning-symbolic", f"{net['name']} is still public", str(exc)])
+        elif key == "default":
+            subprocess.Popen([SYSTEM_GUI, "--page", "startup"], start_new_session=True)
+
+    system = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    system.signal_subscribe("org.freedesktop.NetworkManager", "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                            "/org/freedesktop/NetworkManager", None, Gio.DBusSignalFlags.NONE, nm_changed)
+    session = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    session.signal_subscribe(None, "org.freedesktop.Notifications", "ActionInvoked", "/org/freedesktop/Notifications",
+                             None, Gio.DBusSignalFlags.NONE, action)
+    soon()
+    GLib.MainLoop().run()
+
+
+# ── firewall ports of the features (root) ────────────────────────────────
+
+def need_root(what):
+    if os.geteuid() != 0 and not os.environ.get("NETWORK_TEST"):
+        raise SystemExit(f"network {what}: run it as root")
+
+
+def firewall(*args):
+    """The same change permanently and in the running firewall."""
+    run(["firewall-cmd", "--permanent", *args])
+    run(["firewall-cmd", *args])
+
+
+def item_flag(item):
+    if PORT.match(item):
+        return "port"
+    if SERVICE.match(item):
+        return "service"
+    raise SystemExit(f"network: '{item}' is neither a firewalld service nor PORT/tcp|udp")
+
+
+def allow(items):
+    need_root("allow")
+    for item in items:
+        firewall(f"--zone={TRUSTED}", f"--add-{item_flag(item)}={item}")
+        say(f"{item}: open on trusted networks")
+
+
+def deny(items):
+    """Closed everywhere Lucciola may have opened it: the trusted zone, and
+    the default zone of older installs."""
+    need_root("deny")
+    for item in items:
+        flag = item_flag(item)
+        for zone in (TRUSTED, PUBLIC, LEGACY):
+            firewall(f"--zone={zone}", f"--remove-{flag}={item}")
+        say(f"{item}: closed")
+
+
+def allowed(item):
+    rc, out, _ = run(["firewall-cmd", f"--zone={TRUSTED}", f"--query-{item_flag(item)}={item}"])
+    return rc == 0 and out.strip() == "yes"
+
+
+# ── machines installed before the two zones (root, at boot) ──────────────
+
+def shipped_legacy():
+    """FedoraWorkstation as Fedora ships it: (services, ports)."""
+    try:
+        root = ET.parse(LEGACY_XML).getroot()
+    except (OSError, ET.ParseError):
+        return set(), set()
+    services = {e.get("name") for e in root.findall("service")}
+    ports = {f"{e.get('port')}/{e.get('protocol')}" for e in root.findall("port")}
+    return services, ports
+
+
+def listed(zone, what):
+    rc, out, _ = run(["firewall-cmd", "--permanent", f"--zone={zone}", f"--list-{what}"])
+    if rc != 0:
+        return []
+    return out.splitlines() if what == "rich-rules" else out.split()
+
+
+def migrate():
+    """What features and the owner opened in FedoraWorkstation, Fedora's
+    default zone until this release, moves to Lucciola's zones: services
+    and ports to the trusted zone; rich rules from one address (Remote
+    Login's devices, a port opened to the home server) to both, so they
+    work on any network as before; any other rich rule to the trusted
+    zone. Only when the default zone is Lucciola's: an owner who chose
+    another default keeps their firewall as it is. Idempotent: what moved
+    is no longer there to move."""
+    need_root("migrate")
+    default = default_zone()
+    if default != PUBLIC:
+        say(f"the default zone is {default or 'unknown'}, not {PUBLIC}: nothing to move")
+        return
+    ship_services, ship_ports = shipped_legacy()
+    moved = []
+    for service in listed(LEGACY, "services"):
+        if service in ship_services or service == "ssh":   # ssh: Remote Login gives it out
+            continue
+        firewall(f"--zone={TRUSTED}", f"--add-service={service}")
+        firewall(f"--zone={LEGACY}", f"--remove-service={service}")
+        moved.append(service)
+    for port in listed(LEGACY, "ports"):
+        if port in ship_ports:
+            continue
+        firewall(f"--zone={TRUSTED}", f"--add-port={port}")
+        firewall(f"--zone={LEGACY}", f"--remove-port={port}")
+        moved.append(port)
+    for rule in listed(LEGACY, "rich-rules"):
+        zones = (PUBLIC, TRUSTED) if " source address=" in f" {rule}" else (TRUSTED,)
+        for zone in zones:
+            firewall(f"--zone={zone}", f"--add-rich-rule={rule}")
+        firewall(f"--zone={LEGACY}", f"--remove-rich-rule={rule}")
+        moved.append(rule)
+    say(f"moved from {LEGACY}: " + ("; ".join(moved) if moved else "nothing"))
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0 if argv else 2
+    verb, args = argv[0], argv[1:]
+    if verb == "status" and args in ([], ["--json"]):
+        st = status()
+        if args:
+            print(json.dumps(st, ensure_ascii=False))
+        else:
+            print_status(st)
+        return 0
+    if verb in ("trust", "public") and len(args) <= 1:
+        (trust if verb == "trust" else public)(args[0] if args else None)
+        return 0
+    if verb == "undecided" and not args:
+        for n in undecided():
+            print(f"{n['uuid']}\t{n['name']}")
+        return 0
+    if verb == "watch" and not args:
+        watch()
+        return 0
+    if verb == "zones" and not args:
+        print(f"public {PUBLIC}\ntrusted {TRUSTED}")
+        return 0
+    if verb in ("allow", "deny") and args:
+        (allow if verb == "allow" else deny)(args)
+        return 0
+    if verb == "allowed" and len(args) == 1:
+        return 0 if allowed(args[0]) else 1
+    if verb == "migrate" and not args:
+        migrate()
+        return 0
+    print("usage: network status [--json] | trust [UUID] | public [UUID] | undecided | watch | zones"
+          " | allow ITEM... | deny ITEM... | allowed ITEM | migrate", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

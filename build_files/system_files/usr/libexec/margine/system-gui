@@ -66,6 +66,7 @@ REPORT = "/usr/libexec/margine/system-report"
 GUIDE_OPEN = "/usr/libexec/margine/guide-open"
 KEYRING = "/usr/bin/lucciola-keyring"
 REMOTE_LOGIN = "/usr/libexec/lucciola/remote-login"
+NETWORK = "/usr/libexec/lucciola/network"
 AUTOLOGIN = "/usr/bin/lucciola-autologin"
 MOK_ENROLL = "/usr/libexec/margine/mok-enroll"
 BLOCKED = "/var/lib/margine/update-watchdog/blocked"
@@ -141,9 +142,9 @@ FEATURE_SPECS = (
      "explain": "Your Android phone and Lucciola together, with the KDE Connect app on the phone: its notifications here and yours there, "
                 "a shared clipboard, files and links in a tap, music and video controlled from the phone, its battery and a ring from the tray, "
                 "commands. KDE Connect's service, its tray indicator and the Send to Device entry of Files are added to the system, "
-                "and the firewall learns its ports. About 260 MB.",
+                "and the firewall opens its ports on trusted networks: it works where you trust the Wi-Fi. About 260 MB.",
      "working": "Adding KDE Connect to the system and preparing the tray and the firewall.",
-     "done": "Phone link added: restart, then open KDE Connect on the phone, same Wi-Fi, and pair",
+     "done": "Phone link added: restart, then open KDE Connect on the phone, on a Wi-Fi you trust, and pair",
      "remove": "KDE Connect, its tray indicator and its firewall ports are removed. The pairings in your home folder stay for when it comes back."},
     {"key": "gaming", "group": "Gaming", "title": "Gaming", "icon": "applications-games-symbolic", "restart": True,
      "explain": "Steam, Lutris, Heroic, Bottles, Protontricks, ProtonPlus and RetroArch come from Flathub and work at once. "
@@ -155,7 +156,7 @@ FEATURE_SPECS = (
      "remove": "The gaming apps and the host helpers are removed. Games, saves and settings in your home folder stay."},
     {"key": "sunshine", "group": "Gaming", "title": "Sunshine", "icon": "display-projector-symbolic", "restart": False, "experimental": True,
      "explain": "The host side of Moonlight: stream games or the whole desktop to another device. Sunshine comes from Flathub; "
-                "the system lets it create virtual input devices and opens its ports, 47984 to 48010, in the firewall. "
+                "the system lets it create virtual input devices and opens its ports, 47984 to 48010, on trusted networks. "
                 "A first cut, not validated end to end.",
      "working": "Installing Sunshine and preparing virtual input and the firewall.",
      "done": "Sunshine is set up: log out and back in once, then pair your Moonlight client from its web page",
@@ -2607,6 +2608,19 @@ class SystemWindow(Adw.ApplicationWindow):
     def _build_startup(self):
         page = preferences_page()
 
+        # Network trust (decision D2): one switch per network in use, and
+        # the answer to "why does it not work here".
+        self._net_group = Adw.PreferencesGroup(
+            title="Network",
+            description="Every network is public until you trust it: nothing on it can reach this PC. "
+                        "Trust your home or office, so the TV, the phone and other computers there can. "
+                        "Remote Login's devices are let in on any network.")
+        page.add(self._net_group)
+        self._net_rows = []
+        self._net_listen_row = info_row(self._net_group, "Listening on This PC", "network-server-symbolic", "Checking…")
+        self._net_listen_row.set_subtitle_lines(6)
+        self._net_guard = False
+
         sb_group = Adw.PreferencesGroup(
             title="Secure Boot",
             description="With Secure Boot on, the firmware starts only systems whose key it knows. Lucciola's kernels are signed with its own key, which has to be registered once.",
@@ -2657,6 +2671,8 @@ class SystemWindow(Adw.ApplicationWindow):
             b.set_sensitive(False)
 
         def worker():
+            _, out, _ = run([NETWORK, "status", "--json"])
+            on_main(self._set_network, gen, ls.network_status(out))
             _, sb_out, _ = run(["mokutil", "--sb-state"])
             _, mok_out, _ = run([MOK_ENROLL, "status"])
             sb = ls.secureboot_state(sb_out, mok_out)
@@ -2673,6 +2689,61 @@ class SystemWindow(Adw.ApplicationWindow):
             on_main(self._set_kernel, gen, kernel)
 
         in_thread(worker)
+
+    def _set_network(self, gen, st):
+        if not self._current("startup", gen):
+            return
+        for row in self._net_rows:
+            self._net_group.remove(row)
+        self._net_rows = []
+        if st["unknown"]:
+            self._net_listen_row.set_subtitle("Could not read the network state")
+            return
+        if not st["networks"]:
+            row = Adw.ActionRow(title="No Network", subtitle="Neither Wi-Fi nor cable is connected")
+            row.add_prefix(icon("network-offline-symbolic"))
+            self._net_group.add(row)
+            self._net_rows.append(row)
+        for net in st["networks"]:
+            row = Adw.SwitchRow(title=f"Trust {ls.network_title(net)}", subtitle=ls.network_phrase(net))
+            row.add_prefix(icon("network-wireless-symbolic" if net.get("type") == "wifi" else "network-wired-symbolic"))
+            row.set_subtitle_lines(4)
+            self._net_guard = True
+            row.set_active(net.get("kind") == "trusted")
+            self._net_guard = False
+            row.set_sensitive(net.get("kind") == "trusted" or bool(net.get("can_trust")))
+            row.connect("notify::active", self._on_network_toggled, net)
+            self._net_group.add(row)
+            self._net_rows.append(row)
+        # the listening row last, under the switches
+        self._net_group.remove(self._net_listen_row)
+        self._net_group.add(self._net_listen_row)
+        self._net_listen_row.set_subtitle(ls.listening_phrase(st))
+
+    def _on_network_toggled(self, row, _pspec, net):
+        if self._net_guard:
+            return
+        wanted = row.get_active()
+        # Put the switch back until the helper has done it; the refresh sets the real state.
+        self._net_guard = True
+        row.set_active(not wanted)
+        self._net_guard = False
+        name = net.get("name") or "this network"
+        if wanted:
+            self._confirm(
+                f"Trust {name}?",
+                "Devices on this network will be able to reach this PC: the TV for screen mirroring, the phone, "
+                "other computers, and any program here that listens for them. Trust your home or office, "
+                "not a café, a hotel or a train.",
+                "Trust",
+                lambda: self._run_operation([NETWORK, "trust", net["uuid"]], title="Trusting the Network",
+                                            working=f"Telling the firewall that {name} is trusted.",
+                                            done=f"{name} is trusted: devices on it can reach this PC"),
+            )
+        else:
+            self._run_operation([NETWORK, "public", net["uuid"]], title="Making the Network Public",
+                                working=f"Telling the firewall that {name} is public.",
+                                done=f"{name} is public: nothing on it can reach this PC")
 
     def _set_secureboot(self, gen, sb):
         if not self._current("startup", gen):

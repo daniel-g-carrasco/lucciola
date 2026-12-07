@@ -1,0 +1,7 @@
+# The build makes the public zone the default (decision D2, item E8,
+# 2026-12-07): every network is public until the owner trusts it.
+name = "firewall-default-zone-trusted"
+file = "lucciola/build.sh"
+old = '''public_zone="$(/usr/libexec/lucciola/network zones | awk '$1 == "public" {print $2}')"'''
+new = '''public_zone="$(/usr/libexec/lucciola/network zones | awk '$1 == "trusted" {print $2}')"'''
+must_fail = "bash tests/network.test.sh"

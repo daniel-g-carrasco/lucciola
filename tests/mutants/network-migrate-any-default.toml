@@ -1,0 +1,7 @@
+# The boot migration touches the firewall only when lucciola-public is the
+# default: an owner who chose another default keeps their firewall.
+name = "network-migrate-any-default"
+file = "lucciola/system_files/usr/libexec/lucciola/network"
+old = '''    if default != PUBLIC:'''
+new = '''    if False:'''
+must_fail = "bash tests/network.test.sh"

@@ -1,0 +1,7 @@
+# Phone's and Sunshine's ports open on trusted networks only: on a public
+# network nothing reaches this PC (decision D2, 2026-12-07).
+name = "network-feature-ports-public"
+file = "lucciola/system_files/usr/libexec/lucciola/network"
+old = '''        firewall(f"--zone={TRUSTED}", f"--add-{item_flag(item)}={item}")'''
+new = '''        firewall(f"--zone={PUBLIC}", f"--add-{item_flag(item)}={item}")'''
+must_fail = "bash tests/network.test.sh"

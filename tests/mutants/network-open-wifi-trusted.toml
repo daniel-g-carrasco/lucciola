@@ -1,0 +1,7 @@
+# A Wi-Fi without a password (open, or OWE) cannot be trusted: anyone nearby
+# can join it or pose as it. Nor can a cable.
+name = "network-open-wifi-trusted"
+file = "lucciola/system_files/usr/libexec/lucciola/network"
+old = '''    elif net["key_mgmt"] not in SECURE_WIFI:'''
+new = '''    elif False:'''
+must_fail = "bash tests/network.test.sh"

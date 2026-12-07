@@ -509,6 +509,46 @@ grep -qE '^OLLAMA_SHA256=[0-9a-f]{64}$' /usr/share/lucciola/models/ollama.releas
   || { echo "ERROR: /usr/share/lucciola/models/ollama.release names no sha256" >&2; exit 1; }
 log "local models: $(grep -E '^OLLAMA_VERSION=' /usr/share/lucciola/models/ollama.release), update timer enabled for every user"
 
+# Network trust (decision D2, item E8, docs/design/firewall-zone.md): every
+# network is public until the owner trusts it. Fedora's default zone,
+# FedoraWorkstation, opened ports 1025-65535 on every network, a café's
+# included. The default becomes lucciola-public (nothing comes in, no mDNS
+# goes out: the zone and the policy lucciola-public-no-mdns from
+# system_files); a trusted network gets lucciola-trusted, which is
+# FedoraWorkstation without SSH. /usr/libexec/lucciola/network holds the
+# names and the rules, and its zones verb gives them here.
+# The default is the DefaultZone line of Fedora's firewalld-workstation.conf,
+# which /etc/firewalld/firewalld.conf links to: changed in place, the rest of
+# Fedora's file keeps following Fedora, and an install that never changed
+# its firewall gets the new default at the update (ostree's /etc merge).
+# One that changed it (firewall-cmd --set-default-zone writes a file of its
+# own in place of the link) keeps its choice. StrictForwardPorts stays no:
+# with yes, the ports Docker and rootful Podman publish would stop working
+# on trusted networks too (a limitation the design note names).
+public_zone="$(/usr/libexec/lucciola/network zones | awk '$1 == "public" {print $2}')"
+fw_conf=/etc/firewalld/firewalld-workstation.conf
+[[ -n "$public_zone" && -f "/usr/lib/firewalld/zones/$public_zone.xml" ]] \
+  || { echo "ERROR: the network helper names no public zone, or its file is missing" >&2; exit 1; }
+[[ "$(readlink /etc/firewalld/firewalld.conf)" == firewalld-workstation.conf ]] \
+  || { echo "ERROR: /etc/firewalld/firewalld.conf no longer links to firewalld-workstation.conf: the default zone would not arrive" >&2; exit 1; }
+grep -qx 'DefaultZone=FedoraWorkstation' "$fw_conf" \
+  || { echo "ERROR: $fw_conf no longer says DefaultZone=FedoraWorkstation: look at what Fedora changed" >&2; exit 1; }
+sed -i "s/^DefaultZone=FedoraWorkstation\$/DefaultZone=$public_zone/" "$fw_conf"
+grep -qx "DefaultZone=$public_zone" "$fw_conf" || { echo "ERROR: the default zone is not $public_zone" >&2; exit 1; }
+if command -v firewall-offline-cmd >/dev/null; then
+  firewall-offline-cmd --check-config >/dev/null \
+    || { echo "ERROR: firewalld refuses the configuration (Lucciola's zones or policy)" >&2; exit 1; }
+  [[ "$(firewall-offline-cmd --get-default-zone)" == "$public_zone" ]] \
+    || { echo "ERROR: firewalld does not read $public_zone as the default zone" >&2; exit 1; }
+fi
+systemctl enable lucciola-network-migrate.service
+systemctl --global enable lucciola-network-notify.service
+[[ -L /etc/systemd/system/multi-user.target.wants/lucciola-network-migrate.service ]] \
+  || { echo "ERROR: lucciola-network-migrate.service is not enabled" >&2; exit 1; }
+[[ -L /etc/systemd/user/graphical-session.target.wants/lucciola-network-notify.service ]] \
+  || { echo "ERROR: lucciola-network-notify.service is not enabled for users" >&2; exit 1; }
+log "network trust: default zone $public_zone, migration at boot, a notification for each new network"
+
 # Dock icons: Noctalia's dock finds a window's icon through the desktop
 # file named like the window's app id, or the one whose StartupWMClass says
 # it. GNOME Shell also tries the Exec line, so a package can miss both and

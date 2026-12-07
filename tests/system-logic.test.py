@@ -157,6 +157,25 @@ check("remote login phrase: on with nobody allowed says so", "nobody yet" in ls.
 check("remote login phrase: the old open state and the blocked one say how to fix them",
       "every network" in ls.remote_login_phrase({"state": "everyone"}) and "off and on" in ls.remote_login_phrase({"state": "blocked"}))
 check("remote login phrase: off and unknown", ls.remote_login_phrase({"state": "off"}).startswith("Off.") and ls.remote_login_phrase({}).startswith("Could not"))
+# Network trust (decision D2): the switch says the effect, the listening row why something does not work.
+home = {"uuid": "u1", "name": "Casetta", "type": "wifi", "kind": "trusted", "can_trust": True, "effective_zone": "lucciola-trusted",
+        "reachable": [{"proto": "tcp", "port": 8080, "program": "lanterna"}]}
+cafe = {"uuid": "u2", "name": "Bar Wi-Fi", "type": "wifi", "kind": "public", "can_trust": False,
+        "why_not": "A Wi-Fi without a password cannot be trusted", "reachable": []}
+check("network: the helper's JSON keeps every key", ls.network_status(json.dumps({"networks": []}))["listening"] == []
+      and ls.network_status("not json")["unknown"] and not ls.network_status("{}")["unknown"])
+check("network phrase: trusted and public say what reaches this PC",
+      ls.network_phrase(home).startswith("Trusted: devices on this network can reach this PC")
+      and ls.network_phrase({"kind": "public", "can_trust": True}).startswith("Public: nothing on this network can reach this PC. Trust it"))
+check("network phrase: an open Wi-Fi says why it cannot be trusted", ls.network_phrase(cafe).endswith("A Wi-Fi without a password cannot be trusted"))
+check("network phrase: a zone set by hand is named", ls.network_phrase({"kind": "other", "zone": "home", "effective_zone": "home"})
+      == "In the firewall zone home, set by hand"
+      and ls.network_phrase({"kind": "other", "zone": "", "effective_zone": "FedoraWorkstation"}) == "In the firewall zone FedoraWorkstation, the default")
+check("network title", ls.network_title(home) == "Casetta (Wi-Fi)" and ls.network_title({"type": "cable", "name": "Wired"}) == "Wired (Cable)")
+check("listening: nothing", ls.listening_phrase({"listening": []}) == "Nothing on this PC listens for other computers")
+check("listening: the programs, and who reaches them", ls.listening_phrase(
+      {"listening": [{"proto": "tcp", "port": 8080, "program": "lanterna"}, {"proto": "udp", "port": 5353, "program": ""}], "networks": [home, cafe]})
+      == "Listening: lanterna (8080/tcp), 5353/udp. Reachable from Casetta: lanterna (8080/tcp). Nothing on Bar Wi-Fi can reach them.")
 check("tunnels phrase", ls.tunnels_phrase(rl) == "wg-home" and ls.tunnels_phrase({"tunnels": []}).startswith("None yet")
       and ls.tunnels_phrase({"tunnels": [{"name": "wg", "own": True, "active": False}]}) == "wg (not connected)")
 check("device check: addresses and narrow networks pass",
