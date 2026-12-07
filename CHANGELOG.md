@@ -7,6 +7,15 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Changed (2026-12-07, security review)
+- **Two privileged programs fewer.** The image no longer carries
+  open-vm-tools-desktop, whose setuid `vmware-user-suid-wrapper` serves
+  only VMware guests, nor GNOME's WebDAV file sharing (gnome-user-share)
+  with the Apache server it requires, whose `suexec` held the capabilities
+  to change user. Neither had a use on Lucciola's desktop; an owner who
+  wants them layers them back. The other setuid and capability programs of
+  the base were reviewed and stay (docs/SECURITY-CLAIMS.md, E6).
+
 ### Changed (2026-12-07, maintenance)
 - **Renovate is on.** It proposes the updates of the pinned actions, base
   images and tools; patch and minor bumps outside the image merge on green

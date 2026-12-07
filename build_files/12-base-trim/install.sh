@@ -120,6 +120,16 @@ TRIM_PKGS=(
   gcc gcc-c++ cpp gcc-plugin-annobin glibc-devel libstdc++-devel kernel-headers kernel-cachyos-devel systemtap-devel
   tailscale incus incus-agent rclone restic borgbackup
   code                                                      # VS Code RPM: `ujust lucciola-vscode` layers it
+  # Privileged programs few desktops need (docs/SECURITY-CLAIMS.md E6,
+  # 2026-12-07). open-vm-tools-desktop carries the setuid
+  # vmware-user-suid-wrapper, for VMware guests only (open-vm-tools and its
+  # vmtoolsd, which starts only under VMware, stay). gnome-user-share is
+  # GNOME's WebDAV file sharing; it is the one package that requires httpd,
+  # whose suexec holds cap_setuid and cap_setgid. Nothing else needs them:
+  # `rpm -e --test` of this set on lucciola.20261206 reported no dependent.
+  # The apr libraries stay, as orphans (see the header).
+  open-vm-tools-desktop
+  gnome-user-share httpd httpd-core httpd-filesystem httpd-tools mod_dnssd mod_http2 mod_lua
 )
 
 # What the x86 VMs keep: the x86 system emulator with its UEFI firmware,
