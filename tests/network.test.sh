@@ -206,6 +206,10 @@ mkdir -p "$T/home/state/lucciola"; echo u-home > "$T/home/state/lucciola/network
 run undecided
 check "...and only once" [ -z "$(cat "$T/out")" ]
 rm "$T/home/state/lucciola/network-asked"
+python3 -I -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["default"]="home"; json.dump(d, open(p,"w"))' "$FAKE/fw.json"
+run undecided
+check "...and not at all when the owner's default zone is not the public one" [ -z "$(cat "$T/out")" ]
+python3 -I -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["default"]="lucciola-public"; json.dump(d, open(p,"w"))' "$FAKE/fw.json"
 
 NM_REFUSE=1 run trust
 check "NetworkManager refusing is an error, said as such (rc $RC)" bash -c "[ '$RC' != 0 ] && grep -q 'NetworkManager refused: Error: not authorized' '$T/out'"

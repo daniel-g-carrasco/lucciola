@@ -326,11 +326,14 @@ def remember_asked(uuid):
 
 
 def undecided(st=None):
-    """Networks in use that may be trusted, that nobody decided about (no
-    zone in their profile) and that this user was not asked about yet."""
+    """Networks in use that are public now, that may be trusted, that
+    nobody decided about (no zone in their profile) and that this user was
+    not asked about yet. Not public (an owner's own default zone): nothing
+    to ask."""
     st = st or status()
     asked = read_asked()
-    return [n for n in st["networks"] if n["can_trust"] and not n["decided"] and n["uuid"] not in asked]
+    return [n for n in st["networks"]
+            if n["kind"] == "public" and n["can_trust"] and not n["decided"] and n["uuid"] not in asked]
 
 
 def ask(net):
