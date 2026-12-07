@@ -99,6 +99,14 @@ on:
         type: choice
         options: [chunkah, rpm-ostree]
         default: chunkah
+      double_build:
+        description: >-
+          Build the image a second time, without the cache, from the same
+          tree and base, and compare the two file by file (claim C13,
+          register item E4). Report only; the first build publishes as
+          usual. The monthly security review dispatches it.
+        type: boolean
+        default: false
       base_image:
         description: >-
           Trial build against another base (e.g.
@@ -157,7 +165,10 @@ jobs:
     # RUN and the missing layer cache stands: on ubuntu-26.04 the merge
     # costs nothing, and there is no cache worth splitting it to
     # recover.
-    timeout-minutes: 120
+    #
+    # The double build (claim C13, a dispatch input) runs the image build
+    # twice in this job, so it gets another 90 minutes.
+    timeout-minutes: ${{ inputs.double_build && 210 || 120 }}
     permissions:
       contents: read
       packages: write
@@ -368,6 +379,8 @@ jobs:
         # All env vars referenced below are expanded by GHA before the
         # shell runs; the build is hermetic at that point.
         id: build_image
+        env:
+          DOUBLE_BUILD: ${{ inputs.double_build }}
         run: |
           set -euo pipefail
           IMG="${{ env.IMAGE_NAME }}"
@@ -387,16 +400,26 @@ jobs:
             LABEL_ARGS+=(--label "$line")
           done <<< "${{ steps.metadata.outputs.labels }}"
 
-          sudo -E buildah build \
-            --file ./Containerfile \
-            --format docker \
-            --layers \
-            --build-arg BASE_IMAGE="${{ steps.base.outputs.base }}" \
-            --secret id=mok-key,src=/tmp/margine-secrets/MOK.key \
-            --secret id=mok-cert,src=/tmp/margine-secrets/MOK.pem \
-            "${TAG_ARGS[@]}" \
-            "${LABEL_ARGS[@]}" \
-            .
+          build() {
+            sudo -E buildah build \
+              --file ./Containerfile \
+              --format docker \
+              --layers \
+              --build-arg BASE_IMAGE="${{ steps.base.outputs.base }}" \
+              --secret id=mok-key,src=/tmp/margine-secrets/MOK.key \
+              --secret id=mok-cert,src=/tmp/margine-secrets/MOK.pem \
+              "${LABEL_ARGS[@]}" \
+              "$@" \
+              .
+          }
+          build "${TAG_ARGS[@]}"
+
+          # The double build (claim C13, register item E4): the same tree
+          # and base again, minutes later, without the cache, compared by
+          # the step after the secrets are wiped. Nothing of it is pushed.
+          if [ "$DOUBLE_BUILD" = true ]; then
+            build --no-cache --tag "localhost/${IMG}:c13-second"
+          fi
 
           # Sanity: assert the image is in root buildah storage where
           # the rechunk step will find it. The action used to do this
@@ -428,6 +451,30 @@ jobs:
       # (two green runs, then the duplicated greps get deleted) — and it
       # implicitly asserts the validators were fetched executable, which
       # nothing else does.
+      - name: Compare the two builds of the same tree (C13)
+        # Report only: a difference names what the build adds that the
+        # source does not decide (a timestamp, a cache, a download that
+        # moved). It does not hold the publish; the register (C13) records
+        # the result.
+        if: inputs.double_build
+        env:
+          FIRST_IMG: localhost/${{ env.IMAGE_NAME }}:${{ steps.metadata.outputs.version }}
+          SECOND_IMG: localhost/${{ env.IMAGE_NAME }}:c13-second
+        run: |
+          set -euo pipefail
+          FIRST="$(sudo podman image mount "$FIRST_IMG")"
+          SECOND="$(sudo podman image mount "$SECOND_IMG")"
+          rc=0
+          sudo python3 .github/scripts/compare-builds.py "$FIRST" "$SECOND" --summary "$RUNNER_TEMP/c13.md" || rc=$?
+          [ -f "$RUNNER_TEMP/c13.md" ] && cat "$RUNNER_TEMP/c13.md" >> "$GITHUB_STEP_SUMMARY"
+          sudo podman image unmount "$FIRST_IMG" "$SECOND_IMG" >/dev/null
+          sudo buildah rmi "$SECOND_IMG" >/dev/null
+          case "$rc" in
+            0) echo "the two builds are the same" ;;
+            1) echo "::warning::the two builds of the same tree differ (C13): see the step summary" ;;
+            *) echo "::error::compare-builds.py could not compare the two builds (exit $rc)"; exit 1 ;;
+          esac
+
       - name: Run shipped validators in-container (image context)
         run: |
           set -euo pipefail

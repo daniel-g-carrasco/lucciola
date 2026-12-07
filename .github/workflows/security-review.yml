@@ -65,3 +65,20 @@ jobs:
             curl -fsS -H "Title: Security review: $overdue overdue item(s)" -H "Priority: high" -H "Tags: warning,lock" \
               -d "Decide, do, or re-date with a reason: see the Security review issue." "$NTFY_URL" >/dev/null || true
           fi
+
+  double_build:
+    # Claim C13, register item E4: once a month the image is built twice
+    # from the same tree and base and compared file by file (build.yml,
+    # input double_build). It publishes like any build.
+    name: Dispatch the monthly double build (C13)
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch build.yml with double_build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run build.yml --ref main -f double_build=true
