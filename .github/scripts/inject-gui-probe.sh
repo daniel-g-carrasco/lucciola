@@ -248,7 +248,14 @@ LABEL_ETC=("$ETC/margine-smoke" "$ETC/systemd/system/margine-gui-smoke.service"
 LABEL_EXEC=("$ETC/margine-smoke/gui-probe.sh" "$ETC/margine-smoke/security-probe.sh")
 [[ -f "$ETC/margine-smoke/user-smoke-probe.sh" ]] && LABEL_EXEC+=("$ETC/margine-smoke/user-smoke-probe.sh")
 [[ -n "${IMAGE_REF:-}" ]] || { echo "::error::Layer C: IMAGE_REF unset, cannot label the injected files"; exit 1; }
-podman run --rm --network none --security-opt label=disable -v "$R:$R" "$IMAGE_REF" bash -euo pipefail -c '
+# Inside the container the disk is at /run/smokeroot: the image's /mnt is a
+# link to var/mnt, which a container of it does not have, so the runner's
+# /mnt/smoke cannot be mounted at the same place (run 47721320960).
+IN=/run/smokeroot
+inside() { local p; for p in "$@"; do printf '%s\n' "$IN${p#"$R"}"; done; }
+mapfile -t IN_EXEC < <(inside "${LABEL_EXEC[@]}")
+mapfile -t IN_ETC < <(inside "${LABEL_ETC[@]}")
+podman run --rm --network none --security-opt label=disable -v "$R:$IN" "$IMAGE_REF" bash -euo pipefail -c '
   FC=/etc/selinux/targeted/contexts/files/file_contexts
   dep="$1" stateroot="$2" nexec="$3"; shift 3
   exe=("${@:1:$nexec}"); etc=("${@:$((nexec + 1))}")
@@ -267,7 +274,7 @@ podman run --rm --network none --security-opt label=disable -v "$R:$R" "$IMAGE_R
     [[ "$ctx" == system_u:object_r:bin_t:s0 ]] || { echo "not bin_t: $f ($ctx)"; bad=1; }
   done
   exit "$bad"
-' _ "$DEP" "$STATEROOT" "${#LABEL_EXEC[@]}" "${LABEL_EXEC[@]}" "${LABEL_ETC[@]}" \
+' _ "$(inside "$DEP")" "$(inside "$STATEROOT")" "${#IN_EXEC[@]}" "${IN_EXEC[@]}" "${IN_ETC[@]}" \
   || { echo "::error::Layer C: labelling the injected files failed"; exit 1; }
 echo "labelled with the image's policy: ${#LABEL_ETC[@]} paths under /etc, /var/home/smoke; bin_t: ${LABEL_EXEC[*]##*/}"
 
