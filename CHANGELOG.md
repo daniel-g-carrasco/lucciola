@@ -15,6 +15,25 @@ stable release is cut.
   files fails the boot check unless a reviewed allow list names it (empty
   today). Changes to the smoke files no longer rebuild the image.
 
+### Added (2026-12-07, security review)
+- **A monthly double build.** Once a month the build makes the image twice
+  from the same tree and base, the second time without the cache, and
+  compares the two file by file: content, mode, owner, modification time,
+  extended attributes. A difference is something the build adds that the
+  source does not decide. It is reported in the run summary and does not
+  hold the publish (docs/SECURITY-CLAIMS.md, C13 and E4).
+
+### Changed (2026-12-07, maintenance)
+- **Renovate is on.** It proposes the updates of the pinned actions, base
+  images and tools; patch and minor bumps outside the image merge on green
+  checks, the ones that change the image wait for a lab test.
+- **remove-unwanted-software follows its `master` branch.** Upstream never
+  tagged the v10 the pin's comment named, so Renovate could not look it
+  up; the pinned commit is the same.
+- **The three removals accepted on 2026-12-05** (kernel-tools,
+  kernel-tools-libs, scx-tools-git) leave `expected-removals.txt`: the
+  published images no longer carry them.
+
 ### Fixed (2026-12-06, build queue)
 - **The weekly build no longer cancels the build of a merge.** GitHub starts
   the Sunday schedule hours late, and when it fell during the build of a
