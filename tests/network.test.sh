@@ -283,6 +283,20 @@ check "Phone and Sunshine open and close their ports through the helper" bash -c
   grep -q '\"\$NETWORK\" allowed \"\$PHONE_FIREWALL_SERVICE\"' '$F'"
 check "...and no feature calls firewall-cmd to open anything itself" bash -c "! grep -nE 'firewall-cmd .*--(add|remove)-' '$F'"
 
+# The question's buttons: Noctalia sends ActionInvoked only to the bus
+# connection that sent the notification (2026-12-07: through margine-notify,
+# whose gdbus had exited, "I trust this network" reached nobody). The
+# notifier sends it on the connection it listens on.
+check "the notifier asks on the same bus connection that hears the buttons" python3 -I -c '
+import re, sys
+s = open(sys.argv[1]).read()
+ask = s[s.index("def ask("):s.index("def watch(")]
+watch = s[s.index("def watch("):s.index("# ── firewall ports")]
+sys.exit(not ("bus.call_sync(" in ask and "\"Notify\"" in ask and "NOTIFY" not in ask
+              and re.search(r"ident = ask\(net, session\)", watch)
+              and re.search(r"session\.signal_subscribe\(None, \"org\.freedesktop\.Notifications\", \"ActionInvoked\"", watch)))
+' "$NET"
+
 # ── the boot migration ───────────────────────────────────────────────────
 # Back to November's FedoraWorkstation: deny closed Phone's service and the
 # Sunshine port there too.

@@ -7,6 +7,13 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Fixed (2026-12-07, networks you trust)
+- **The notification's *I trust this network* button works.** The click
+  did nothing: the network stayed public and no message said so. The
+  notifier now sends the question itself, so it hears the answer. If you
+  pressed it after the update, trust the network again from Lucciola
+  System, Startup & Security, or with `ujust lucciola-network trust`.
+
 ### Changed (2026-12-07, security: networks you trust)
 - **Every network is public until you trust it.** Until now the firewall
   let any device on the same network reach every program on this PC that
