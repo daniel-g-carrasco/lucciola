@@ -7,6 +7,14 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Added (2026-12-07, security review)
+- **A monthly double build.** Once a month the build makes the image twice
+  from the same tree and base, the second time without the cache, and
+  compares the two file by file: content, mode, owner, modification time,
+  extended attributes. A difference is something the build adds that the
+  source does not decide. It is reported in the run summary and does not
+  hold the publish (docs/SECURITY-CLAIMS.md, C13 and E4).
+
 ### Fixed (2026-12-06, build queue)
 - **The weekly build no longer cancels the build of a merge.** GitHub starts
   the Sunday schedule hours late, and when it fell during the build of a
