@@ -7,6 +7,14 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Changed (2026-12-07, security review)
+- **The smoke boot runs SELinux enforcing, and a denial stops the
+  promotion.** The test VM booted permissive because the probe files it
+  adds carried no labels; they are now labelled with the image's own
+  policy, so the VM runs as an install does. A denial outside the test
+  files fails the boot check unless a reviewed allow list names it (empty
+  today). Changes to the smoke files no longer rebuild the image.
+
 ### Fixed (2026-12-06, build queue)
 - **The weekly build no longer cancels the build of a merge.** GitHub starts
   the Sunday schedule hours late, and when it fell during the build of a
