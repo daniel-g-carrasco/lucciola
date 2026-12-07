@@ -139,7 +139,7 @@ def device_zones():
     """Where a device's rule goes: Lucciola's public and trusted zones, and
     the default zone when the owner set another one."""
     _, default, _ = run(["firewall-cmd", "--get-default-zone"])
-    zones = [network.PUBLIC, network.TRUSTED, default.strip()]
+    zones = [network.PUBLIC, network.TRUST_ZONE, default.strip()]
     return [z for z in dict.fromkeys(zones) if z and z != ZONE and z != "not running"]
 
 
