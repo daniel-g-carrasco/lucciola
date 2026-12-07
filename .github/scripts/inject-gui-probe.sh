@@ -204,6 +204,7 @@ ln -sf ../margine-greetd-login.service "$ETC/systemd/system/graphical.target.wan
 if [[ -f "$SMOKE_DIR/security-probe.sh" && -f "$SMOKE_DIR/margine-security-smoke.service" ]]; then
   install -m 0755 "$SMOKE_DIR/security-probe.sh" "$ETC/margine-smoke/security-probe.sh"
   install -m 0644 "$SMOKE_DIR/listeners-allow.txt" "$ETC/margine-smoke/listeners-allow.txt"
+  install -m 0644 "$SMOKE_DIR/selinux-allow.txt" "$ETC/margine-smoke/selinux-allow.txt"
   printf '%s\n' "${IMAGE_REF:-}" > "$ETC/margine-smoke/image-ref"
   install -m 0644 "$SMOKE_DIR/margine-security-smoke.service" "$ETC/systemd/system/margine-security-smoke.service"
   mkdir -p "$ETC/systemd/system/multi-user.target.wants" "$ETC/systemd/system/margine-gui-smoke.service.d"
@@ -229,14 +230,53 @@ else
   echo "::warning::Layer C: user-smoke payloads missing under $SMOKE_DIR — soft gate skipped (GUI probe unaffected)"
 fi
 
-# 4. Injected files carry no SELinux labels — run this boot permissive
-#    (test VM only; the gating Layer B boot semantics are unaffected).
-#    BLS entries live on the separate /boot partition, mounted on its
-#    own. We also force console=ttyS0 onto the cmdline: the probe writes
+# 4. Label what was injected, with the image's own policy, so the VM boots
+#    enforcing like an install (register item E3, 2026-12-07; before, it
+#    booted with enforcing=0 because these files carried no labels).
+#    setfiles comes from the image under test: same policy, same
+#    file_contexts, and it labels from this runner, which has no SELinux of
+#    its own. The probe scripts then become bin_t, so systemd starts them as
+#    unconfined_service_t like any service binary; under their default
+#    etc_t they would run in init_t. Every path is checked afterwards: an
+#    unlabelled file would be denied at boot and read as a broken image.
+STATEROOT="$(dirname "$VAR")"
+LABEL_ETC=("$ETC/margine-smoke" "$ETC/systemd/system/margine-gui-smoke.service"
+           "$ETC/systemd/system/margine-greetd-login.service" "$ETC/systemd/system/margine-security-smoke.service"
+           "$ETC/systemd/system/margine-gui-smoke.service.d" "$ETC/systemd/system/graphical.target.wants"
+           "$ETC/systemd/system/multi-user.target.wants")
+[[ -f "$ETC/systemd/system/margine-user-smoke.service" ]] && LABEL_ETC+=("$ETC/systemd/system/margine-user-smoke.service")
+LABEL_EXEC=("$ETC/margine-smoke/gui-probe.sh" "$ETC/margine-smoke/security-probe.sh")
+[[ -f "$ETC/margine-smoke/user-smoke-probe.sh" ]] && LABEL_EXEC+=("$ETC/margine-smoke/user-smoke-probe.sh")
+[[ -n "${IMAGE_REF:-}" ]] || { echo "::error::Layer C: IMAGE_REF unset, cannot label the injected files"; exit 1; }
+podman run --rm --network none --security-opt label=disable -v "$R:$R" "$IMAGE_REF" bash -euo pipefail -c '
+  FC=/etc/selinux/targeted/contexts/files/file_contexts
+  dep="$1" stateroot="$2" nexec="$3"; shift 3
+  exe=("${@:1:$nexec}"); etc=("${@:$((nexec + 1))}")
+  setfiles -F -r "$dep" "$FC" "${etc[@]}"
+  setfiles -F -r "$stateroot" "$FC" "$stateroot/var/home/smoke"
+  for f in "${exe[@]}"; do
+    python3 -c "import os,sys; os.setxattr(sys.argv[1], \"security.selinux\", b\"system_u:object_r:bin_t:s0\\0\")" "$f"
+  done
+  bad=0
+  while IFS= read -r -d "" f; do
+    ctx="$(getfattr --absolute-names --only-values -h -n security.selinux "$f" 2>/dev/null | tr -d "\\0")" || ctx=""
+    case "$ctx" in system_u:object_r:*|unconfined_u:object_r:*) ;; *) echo "unlabelled: $f"; bad=1 ;; esac
+  done < <(find "${etc[@]}" "$stateroot/var/home/smoke" -print0)
+  for f in "${exe[@]}"; do
+    ctx="$(getfattr --absolute-names --only-values -n security.selinux "$f" | tr -d "\\0")"
+    [[ "$ctx" == system_u:object_r:bin_t:s0 ]] || { echo "not bin_t: $f ($ctx)"; bad=1; }
+  done
+  exit "$bad"
+' _ "$DEP" "$STATEROOT" "${#LABEL_EXEC[@]}" "${LABEL_EXEC[@]}" "${LABEL_ETC[@]}" \
+  || { echo "::error::Layer C: labelling the injected files failed"; exit 1; }
+echo "labelled with the image's policy: ${#LABEL_ETC[@]} paths under /etc, /var/home/smoke; bin_t: ${LABEL_EXEC[*]##*/}"
+
+# 5. BLS entries live on the separate /boot partition, mounted on its
+#    own. We force console=ttyS0 onto the cmdline: the probe writes
 #    its verdict to /dev/console, and the watcher reads -serial; if a
 #    BLS entry only carries a graphics console the markers would go to
 #    tty0 (the GPU, -display none) and never reach serial.log -> a
-#    spurious gui=timeout (audit finding). Same loop handles both kargs.
+#    spurious gui=timeout (audit finding).
 BOOTPART=""
 for part in "${NBD}"p*; do
   T="$(blkid -s TYPE -o value "$part" 2>/dev/null)"
@@ -266,13 +306,12 @@ if [[ -n "$BOOTPART" ]]; then
         printf 'options %s\n' "$karg" >> "$file"
       fi
     }
-    add_karg "enforcing=0" "$bls"
     add_karg "console=ttyS0,115200" "$bls"
-    echo "kargs: enforcing=0 console=ttyS0,115200 -> $bls"
+    echo "kargs: console=ttyS0,115200 -> $bls"
   done
   umount /mnt/smokeboot
 else
-  echo "::warning::Layer C: BLS entries not found — probe files may be blocked by SELinux this run"
+  echo "::warning::Layer C: BLS entries not found — the probe markers may not reach the serial console"
 fi
 
 # Explicit success-path teardown, then let the trap also run idempotently

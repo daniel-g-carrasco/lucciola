@@ -7,7 +7,9 @@
 #   first FAIL lines without their colours, a timeout says so, and a
 #   validator that is missing or crashed without a FAIL line still fails;
 # - a failed unit of ours fails the gate: margine-*, lucciola-*, mok-enroll*
-#   and nothing else.
+#   and nothing else;
+# - SELinux is gating (register items E2 and E3): the VM must run enforcing,
+#   and a denial fails the gate unless the reviewed allow list matches it.
 # And that the probe itself calls the function with the validator's real
 # exit code, under the timeout the message names.
 set -euo pipefail
@@ -23,7 +25,7 @@ quiet() { ! grep -qE -- "$1" "$T/out"; }
 # the last line printed is the number of FAILs the probe would count.
 probe() {
   RC=0
-  PROBE_FUNCTIONS_ONLY=1 PROBE_STDOUT=1 LOG="$T/validate.log" bash -c '
+  PROBE_FUNCTIONS_ONLY=1 PROBE_STDOUT=1 LOG="$T/validate.log" TMPD="$T" bash -c '
     set -u
     . "$1"
     eval "$2"
@@ -65,11 +67,41 @@ check "mok-enroll is ours" says '^ours mok-enroll.service$'
 probe 'for u in cups.service systemd-lucciola.service notlucciola-x.service ""; do unit_is_ours "$u" && echo "ours <$u>"; done; true'
 check "anyone else's unit is not" quiet '^ours '
 
+printf '%s\n' '# reviewed: nothing' '' > "$T/allow"
+: > "$T/avc"
+probe 'selinux_res Enforcing "$TMPD/avc" "$TMPD/allow"'
+check "enforcing, no denial: two PASS" says '^MARGINE-SEC: selinux-enforcing PASS' && check "...denials PASS" says '^MARGINE-SEC: selinux-denials PASS'
+check "...and the gate is not touched" says '^FAILS=0$'
+probe 'selinux_res Permissive "$TMPD/avc" "$TMPD/allow"'
+check "a permissive VM: FAIL, saying so" says '^MARGINE-SEC: selinux-enforcing FAIL the VM runs Permissive, not enforcing$'
+check "...counted" says '^FAILS=1$'
+probe 'selinux_res "" "$TMPD/avc" "$TMPD/allow"'
+check "no answer from getenforce: FAIL" says '^MARGINE-SEC: selinux-enforcing FAIL the VM runs with SELinux unknown'
+printf '%s\n' '      2 { read } for pid=1 comm="foo" name="bar" scontext=system_u:system_r:foo_t:s0 tcontext=system_u:object_r:etc_t:s0 tclass=file' \
+  '      1 { write } for pid=2 comm="baz" scontext=system_u:system_r:baz_t:s0 tcontext=system_u:object_r:var_t:s0 tclass=dir' > "$T/avc"
+probe 'selinux_res Enforcing "$TMPD/avc" "$TMPD/allow"'
+check "a denial: FAIL, no longer a WARN" says '^MARGINE-SEC: selinux-denials FAIL 2 distinct; top: .*comm="foo"'
+check "...counted" says '^FAILS=1$'
+printf '%s\n' '# baz writing var_t: reviewed in a test' 'comm="baz" .*tcontext=system_u:object_r:var_t' > "$T/allow"
+probe 'selinux_res Enforcing "$TMPD/avc" "$TMPD/allow"'
+check "the allow list takes what it matches" says '^MARGINE-SEC: selinux-denials FAIL 1 distinct; top: .*comm="foo"'
+check "...and only that" quiet 'comm="baz"'
+printf '%s\n' 'comm="baz"' 'comm="foo"' > "$T/allow"
+probe 'selinux_res Enforcing "$TMPD/avc" "$TMPD/allow"'
+check "every denial allowed: PASS" says '^MARGINE-SEC: selinux-denials PASS' && check "...counted as nothing" says '^FAILS=0$'
+probe 'selinux_res Enforcing "$TMPD/avc" "$TMPD/allow.absent"'
+check "no allow list: every denial counts" says '^MARGINE-SEC: selinux-denials FAIL 2 distinct'
+
 # The probe uses what was tried above, with the real exit code.
 check "the probe runs the validator under the limit it names" grep -qE '^MARGINE_VALIDATE_CONTEXT=smoke-boot timeout "\$VALIDATOR_TIMEOUT" /usr/bin/lucciola-validate-margine-system > /tmp/validate.log 2>&1 \|\| vrc=\$\?$' "$PROBE"
 check "...and hands its exit code to validator_res" grep -qE '^validator_res "\$vrc" /tmp/validate.log ' "$PROBE"
 check "...a failed unit goes through unit_is_ours" grep -qE '^    if unit_is_ours "\$u"; then$' "$PROBE"
 check "...and no validator verdict is written outside validator_res" [ "$(grep -c 'res validator ' "$PROBE")" = 3 ]
+check "the probe hands getenforce and the allow list to selinux_res" grep -qE '^  selinux_res "\$\(getenforce 2>/dev/null\)" /tmp/avc.txt "\$SMOKE/selinux-allow.txt"$' "$PROBE"
+check "...and writes no denial verdict of its own outside it, but the not-root WARN" [ "$(grep -c 'res selinux-denials ' "$PROBE")" = 3 ]
+check "the injection boots the VM enforcing: no enforcing=0" bash -c '! grep -q "add_karg \"enforcing=0\"" "$1"' _ "$ROOT/.github/scripts/inject-gui-probe.sh"
+check "...it labels with the image's setfiles and checks every path" grep -q 'setfiles -F -r "\$dep"' "$ROOT/.github/scripts/inject-gui-probe.sh"
+check "...and the allow list reaches the VM" grep -q 'selinux-allow.txt" "\$ETC/margine-smoke/selinux-allow.txt"' "$ROOT/.github/scripts/inject-gui-probe.sh"
 
 if (( fails )); then echo "$fails check(s) failed"; exit 1; fi
 echo "all checks passed"
