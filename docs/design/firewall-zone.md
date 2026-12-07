@@ -1,26 +1,32 @@
 # A stricter default firewall zone
 
-Proposal for decision D2 and item E8 of [`SECURITY-CLAIMS.md`](../SECURITY-CLAIMS.md).
-Written 2026-11-11. **Nothing here is implemented**: this is the reasoning
-to agree on before any zone is written.
+Design for decision D2 and item E8 of [`SECURITY-CLAIMS.md`](../SECURITY-CLAIMS.md).
+Proposed 2026-11-11, **decided by the maintainer on 2026-12-07** and
+implemented the same day. Option C, the words "trusted" and "public", mDNS
+closed on public networks, and installed machines asked network by network:
+the four questions of the proposal, answered as recommended. The rest of
+this note says what that means in the code, and the choices the
+implementation had to make on top (the cable, open Wi-Fi, containers, the
+file that carries the default).
 
-## What happens today
+## What happened until 2026-12
 
-Lucciola uses Fedora's default, the `FedoraWorkstation` zone, on every
-network the machine joins:
+Lucciola used Fedora's default, the `FedoraWorkstation` zone, on every
+network the machine joined:
 
-- every TCP and UDP port from 1025 to 65535 accepts connections;
+- every TCP and UDP port from 1025 to 65535 accepted connections;
 - below 1025, only what is named: DHCPv6, the Samba client, and SSH (which
   Remote Login takes away and gives back only to its own tunnels and devices).
 
-A fresh install listens on very little: mDNS (5353) and LLMNR (5355), the
-two lines of `.github/smoke/listeners-allow.txt`. So the open range does not
-expose what the image runs. It exposes **what the owner runs later**, on
-whatever network they are on that day.
-
-Three features already ask for their own ports: Phone (the `kdeconnect`
-service), Sunshine (nine ports) and Remote Login (its own zone). Today the
-first two are redundant, their ports are inside the open range anyway.
+A fresh install listens on very little: mDNS (5353), the one line of
+`.github/smoke/listeners-allow.txt` (LLMNR has been off since 2026-12-06,
+decision D3). So the open range did not expose what the image runs. It
+exposed **what the owner runs later**, on whatever network they are on
+that day: a development server, a container published with `-p`, a
+database, a notebook, a debug port, a model server set to listen
+everywhere. None of these was meant to be public, and nothing told the
+owner that it was. That is a laptop's risk: a desktop that never leaves
+home is behind its router either way.
 
 ## What the open range is for
 
@@ -39,18 +45,7 @@ Lucciola these are the things that need to be reached from the network:
 
 Nothing in this list makes sense on a network the owner does not control.
 
-## What it costs
-
-On a café, hotel, train or conference network, every program that listens
-is reachable by everyone else on that network: a development server, a
-container published with `-p`, a database, a notebook, a debug port, a
-model server set to listen everywhere. None of these was meant to be
-public, and nothing tells the owner that it is.
-
-That is the whole risk. It is a laptop's risk: a desktop that never leaves
-home is behind its router either way.
-
-## Options
+## The options that were on the table
 
 | | What it is | Safe on a public network | What breaks |
 |---|---|---|---|
@@ -61,87 +56,215 @@ home is behind its router either way.
 
 B is the safest and the one people turn off: the first evening the TV does
 not show up, the firewall goes. D looks like a compromise and breaks the
-same things at home that B does, because what people use is TCP.
+same things at home that B does, because what people use is TCP. **C was
+chosen**: it is what Windows and macOS do, for the same reason. The
+question is not "which ports" but "which network".
 
-## Recommendation: C
+## What Lucciola does now
 
-It is what Windows and macOS do, for the same reason: the question is not
-"which ports" but "which network".
+**Two zones** (`lucciola/system_files/usr/lib/firewalld/zones/`).
 
-**Two zones.**
-
-- `lucciola-public`, the default. Accepts DHCPv6 and nothing else. The
-  machine does not answer mDNS or LLMNR here: on a public network its name
-  is nobody's business. Outgoing connections and their replies work as
-  always: browsing, mail, VPN, video calls, updates.
-- `lucciola-trusted`. What `FedoraWorkstation` is today, without SSH. Not
-  narrower: narrowing it is a second decision, to take with data, and
-  nothing in this proposal depends on it.
+- `lucciola-public`, the default. Accepts DHCPv6 and nothing else (ICMP
+  stays, as in every firewalld zone: IPv6 does not work without it).
+  Outgoing connections and their replies work as always: browsing, mail,
+  VPN, video calls, updates. No mDNS in either direction (below).
+- `lucciola-trusted`. `FedoraWorkstation` without SSH: DHCPv6, the Samba
+  client, ports 1025-65535. Narrowing it is a second decision, to take
+  with data; nothing here depends on it.
 
 **One rule.** A network is public until the owner says otherwise. The
 choice is stored where NetworkManager already keeps it, in the network's
 own profile (`connection.zone`), so it follows the network, not the day.
-Wi-Fi and cable alike.
+NetworkManager applies a change to a network in use at once (nmcli's own
+description of the property: "When updating this property on a currently
+activated connection, the change takes effect immediately").
+
+**One helper**, `/usr/libexec/lucciola/network`, holds the zone names and
+every rule below; the notification, Lucciola System, `ujust
+lucciola-network`, Remote Login and the features all go through it.
 
 **Where the owner says it.**
 
-1. The first time a network is joined, a notification: *"Casetta is treated
-   as a public network: this PC cannot be reached from it."* with one
-   action, *"I trust this network"*.
-2. Lucciola System, a row for the network in use: *"I trust this network
-   (home, office)"*, a switch. The same page answers the question a silent
-   firewall never answers, **why does it not work**: it lists what is
-   listening and says that on this network nobody can reach it.
-3. `ujust lucciola-network trust|public|status`, the same helper.
+1. The first time a network that can be trusted is joined, and at the
+   first login after the update for the one in use, a notification:
+   *"Casetta is a public network"*, *"Nothing on this network can reach
+   this PC. If it is your home or office, trust it: the TV, the phone and
+   other computers on it can then reach this PC."*, with the action
+   *"I trust this network"* (and a click opens Lucciola System). One
+   question per network and user: the answer, or no answer, is remembered
+   in `~/.local/state/lucciola/network-asked`
+   (`lucciola-network-notify.service`, a user service of the graphical
+   session; `margine-notify` learned action buttons for it).
+2. Lucciola System, Startup & Security, group **Network**: a switch per
+   network in use, *"Trust Casetta (Wi-Fi)"*, whose subtitle says the
+   effect (*"Trusted: devices on this network can reach this PC"*,
+   *"Public: nothing on this network can reach this PC"*). Under it, the
+   answer a silent firewall never gives, **why does it not work**: what
+   listens on this PC (with the program's name when it is the user's), and
+   which network in use can reach it.
+3. `ujust lucciola-network status|trust|public [UUID]`.
 
-**What the features do.** Phone and Sunshine open their ports in the
-trusted zone only; their pages say that they work on trusted networks.
-Remote Login does not change: its tunnels keep their own zone, its chosen
-devices are allowed in both.
+**No password.** Marking a network trusted is a change to a
+NetworkManager profile, which Fedora's polkit rules let a local
+administrator (the `wheel` group, the owner of a Lucciola laptop) make
+without a password; another user is asked for one by NetworkManager. This
+is consistent with what the design does not protect from (below): a
+program already running as the owner could trust the network, but it
+could also simply connect out.
 
-**VPNs.** A tunnel of one's own stays in `lucciola-tunnel` as today. A
-commercial VPN is public, which is the default.
+**What the features do.** Phone (the `kdeconnect` service) and Sunshine
+(its nine ports) open in the trusted zone only, through `network allow`;
+their pages say that they work on trusted networks. Closing them never
+splits the trusted range: firewalld cuts `1025-65535` in two when asked to
+remove a port inside it (seen in the lab, firewalld 2.5.2), so `network
+deny` removes a port only where it is an entry of its own. Lanterna and
+Steam need nothing: the trusted zone opens 1025-65535.
 
-**Machines already installed.** The default zone arrives through
-`/etc/firewalld/firewalld.conf`. An owner who changed that file keeps
-their choice; nobody else has to do anything to get the new default. Every
-saved network starts as public, and the first login after the update asks
-about the one in use. I would not mark saved networks as trusted on the
-owner's behalf: the list holds hotels as well as homes.
+**Remote Login.** Its tunnels keep their own zone (`lucciola-tunnel`). Its
+chosen devices are allowed in both new zones, and in the default zone too
+when the owner chose another one, so SSH from the home server or the
+office PC keeps working whatever the network is marked.
+
+**VPNs.** A tunnel of one's own stays in `lucciola-tunnel` while Remote
+Login is on, and is public otherwise. A commercial VPN is public, which is
+the default. Neither is offered to be trusted: they are not local networks.
+
+### mDNS on public networks: a firewalld policy
+
+Closing port 5353 in the public zone stops the questions coming in, but
+avahi still announces the host name and asks for printers by multicast. Two
+ways to stop that:
+
+- **a firewalld policy from `HOST` to `lucciola-public`** that drops UDP
+  5353 to 224.0.0.251 and ff02::fb (`lucciola-public-no-mdns`);
+- avahi's `deny-interfaces`, rewritten and avahi restarted by a
+  NetworkManager hook at every change of network.
+
+**The policy was chosen.** It follows the zone by itself: trusting a
+network turns mDNS back on there at once, with no restart and no hook that
+can miss an event; it covers every sender (avahi, a Flatpak app, resolved
+if mDNS is ever turned on there), not only avahi; and it is one more file
+of the same kind as the zones. Tried in a container of the image with the
+real firewalld and avahi: on a public network a peer heard 0 mDNS packets
+from the PC in 12 seconds, on a trusted one 6, and avahi logged no error
+either way (a send the firewall drops fails with "Operation not
+permitted", which avahi did not report in that time). The policy applies
+to an interface that sits in the default zone without being named too.
+
+Not covered by this decision: NetworkManager still sends the host name to
+the network's DHCP server (`ipv4.dhcp-send-hostname`). That is a question
+for another day.
+
+### The cable: never trusted, in this version
+
+NetworkManager's automatic profile for a wired port ("Wired connection 1")
+belongs to the port, not to the network behind it: trust given to the
+cable at home would hold in a hotel. Binding the trust to the gateway's
+MAC address would work, but needs a NetworkManager dispatcher script, a
+place to keep the binding that a user without root can write, and its own
+failure modes. **The simplest rule that is safe: a cable cannot be marked
+trusted** (the helper refuses, the switch is off and says why: *"A cable
+cannot be trusted: this PC cannot tell the cable at home from the one in a
+hotel"*). A cable can be made public explicitly, which changes nothing but
+records the decision. What does not work on a cable (the phone, Lanterna
+on a docked laptop whose TV answers on the cable) is the known cost; the
+gateway binding is the way forward if it matters.
+
+### Wi-Fi without a password: never trusted
+
+An open Wi-Fi, a WEP one, and an OWE one (encrypted, but anyone may join)
+are refused for the same reason: anyone nearby can join them or pose as
+them with the same name, so "this network" means nothing. Only a Wi-Fi
+whose key management needs a password or a certificate (`wpa-psk`, `sae`,
+`wpa-eap`, `wpa-eap-suite-b-192`) can be trusted. A saved one can be
+trusted ahead of time, before it is in use (`network trust UUID`).
+
+### Containers: `StrictForwardPorts` stays `no`
+
+Ports published by Docker and by rootful Podman are forwarded by DNAT, and
+with `StrictForwardPorts=no` firewalld lets that through on any zone: a
+container published with `-p 8080:80` by a rootful engine is reachable on
+a public network. Setting it to `yes` is global, not per zone, and would
+stop those ports on trusted networks too, Docker's included. **Kept as
+`no`, as a known limitation**: rootless Podman, Lucciola's default, binds
+the host's own sockets and is covered by the zones; for Docker and rootful
+Podman, publish to `127.0.0.1` (`-p 127.0.0.1:8080:80`) unless the
+container is meant to be reached. Docker's userland proxy, on by default,
+listens on the host, so `network status` lists those ports (without the
+program's name, which belongs to root).
+
+### The file that carries the default
+
+`/etc/firewalld/firewalld.conf` is a link to Fedora's
+`firewalld-workstation.conf`. The build (`lucciola/build.sh`, "Network
+trust") changes the `DefaultZone=` line of **that** file, in place, and
+checks that the link still points to it and that firewalld reads the new
+default (`firewall-offline-cmd`). The rest of Fedora's file keeps following
+Fedora. On an installed machine `/etc` is merged by ostree in three ways:
+an install that never changed its firewall gets the new default at the
+update; one that changed it (`firewall-cmd --set-default-zone` writes a
+file of its own in place of the link) keeps its choice, and then nothing
+below moves.
+
+## What someone who updates sees
+
+1. At the restart, `lucciola-public` is the default zone. Every saved
+   network starts as public; none is marked trusted on the owner's behalf,
+   since the list holds hotels as well as homes.
+2. At boot, `lucciola-network-migrate.service` moves what the machine had
+   opened in `FedoraWorkstation`: services and ports (Phone's, Sunshine's,
+   the owner's own) to the trusted zone; rules from one address (Remote
+   Login's devices, a port opened to the home server) to both zones; any
+   other rule to the trusted zone. Only when the default is
+   `lucciola-public`, and nothing is left to move after the first time.
+   SSH from a Remote Login device keeps working without a click.
+3. At the first login, the notification asks about the Wi-Fi in use. Until
+   it is trusted, the TV, the phone and other computers cannot reach the
+   PC there; the notification, the Network group in Lucciola System and
+   `ujust lucciola-network status` say so.
 
 ## What this does not protect from
 
 - A network that pretends to be the trusted one (same name, same
   password). The same is true of every per-network firewall.
 - Anything outgoing. This is about being reached, not about reaching.
-- Programs on the same machine.
+- Programs on the same machine (one of them may also trust the network:
+  no password, above).
+- Ports published by Docker or rootful Podman (above).
 
 ## Side effects worth knowing
 
-- **D3 (LLMNR) mostly answers itself**: on a public network port 5355 is
-  closed. Whether to keep LLMNR on trusted networks is all that is left.
 - **Claim C9** ("the firewall blocks unsolicited inbound traffic") goes
-  from *limitation* to *verified*, with a check in the smoke boot.
+  from *limitation* to *verified*: the smoke boot fails unless the default
+  zone is `lucciola-public`, lets in DHCPv6 alone, the mDNS policy is
+  active, and no listener of the VM is reachable through it.
 - A Flatpak app cannot know why nothing reaches it. Lanterna on a public
   network will look for the TV and find nothing. The notification and the
   page in Lucciola System are the only places that explain it, so their
   words matter more than the zone files.
 
-## The work, in three pull requests
+## How it was tried
 
-1. The two zones, the default, the helper (`lucciola-network`), Phone,
-   Sunshine and Remote Login adapted, tests on fakes, the smoke check.
-   No window yet: the helper and `ujust` are enough to try it for a week.
-2. The notification and the row in Lucciola System.
-3. The guide.
+- `tests/network.test.sh` (the helper on fakes of firewall-cmd, nmcli and
+  ss), `tests/remote-login.test.sh`, `tests/security-probe.test.sh`,
+  `tests/system-logic.test.py`, and one mutant per guard in
+  `tests/mutants/`.
+- In a rootless container of `ghcr.io/daniel-g-carrasco/lucciola:stable`
+  with firewalld 2.5.2 and a veth pair to a second network namespace
+  (2026-12-07): the build step on the image's own files; a November
+  firewall migrated twice; Remote Login's device let in by SSH on a public
+  and a trusted network, a stranger refused on both; a TCP listener
+  refused on the public zone and reached on the trusted one; Phone's and
+  Sunshine's openings; avahi as above.
+- Not tried: NetworkManager itself moving an interface between zones
+  (simulated with `firewall-cmd --change-interface`, which is what it
+  asks firewalld to do), the notification's button in Noctalia, the
+  Lucciola System page in a window, a real update of an installed laptop.
 
-## To decide
+## The work
 
-1. **C**, or another option.
-2. **The words**: "trusted" and "public", or "home" and "public". I lean to
-   "trusted": an office is not a home.
-3. **mDNS on public networks**: closed (my advice: the machine neither
-   announces itself nor finds printers there) or open (printers found
-   everywhere, the name visible to everyone).
-4. **Machines already installed**: ask for each network (my advice), or
-   trust the network in use at the moment of the update without asking.
+Done in one change (the proposal split it in three): the zones, the
+default, the helper, Phone, Sunshine and Remote Login adapted, the
+migration, the notification, the row in Lucciola System, the smoke check.
+The cost of the default changing without a word was too high to ship the
+zone before the notification. Left: the guide's page on networks.

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lucciola: on a public network this PC does not announce its name.
+     Closing port 5353 in lucciola-public stops the questions coming in, but
+     avahi still announces the host name and asks for printers by multicast;
+     this policy drops mDNS leaving the PC towards any interface in
+     lucciola-public. It follows the zone, so trusting a network turns mDNS
+     back on there at once, with no restart of avahi
+     (docs/design/firewall-zone.md, "mDNS"). -->
+<policy target="CONTINUE" priority="-10">
+  <short>Lucciola: no mDNS on public networks</short>
+  <description>Drops mDNS (UDP 5353 to 224.0.0.251 and ff02::fb) sent from this PC to a network in the lucciola-public zone.</description>
+  <ingress-zone name="HOST"/>
+  <egress-zone name="lucciola-public"/>
+  <rule family="ipv4">
+    <destination address="224.0.0.251"/>
+    <port port="5353" protocol="udp"/>
+    <drop/>
+  </rule>
+  <rule family="ipv6">
+    <destination address="ff02::fb"/>
+    <port port="5353" protocol="udp"/>
+    <drop/>
+  </rule>
+</policy>

@@ -7,6 +7,34 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Changed (2026-12-07, security: networks you trust)
+- **Every network is public until you trust it.** Until now the firewall
+  let any device on the same network reach every program on this PC that
+  listened on a port above 1024: in a café, a hotel or on a train too. Now
+  nothing on a network can reach this PC, and the PC does not announce its
+  name there, until you say "I trust this network". On a trusted network
+  (home, office) everything works as before: the TV finds Lanterna, the
+  phone finds KDE Connect, Steam finds your other PCs.
+- **How you say it.** The first time you join a Wi-Fi, and at the first
+  login after this update for the one you are on, a notification asks,
+  with the button *I trust this network*. Lucciola System, Startup &
+  Security, has a switch for each network in use, and lists what listens
+  on this PC and who can reach it: the answer when something does not work
+  on a public network. In a terminal: `ujust lucciola-network`
+  (`status`, `trust`, `public`).
+- **Only a Wi-Fi with a password can be trusted.** Not an open Wi-Fi
+  (anyone nearby can pose as it), and not a cable for now: the PC cannot
+  tell the cable at home from the one in a hotel.
+- **Phone and Sunshine work on trusted networks.** Their ports open there
+  only. Remote Login's devices keep coming in on any network, and what
+  this PC had opened before the update is moved over at the first start,
+  so SSH from your other computers keeps working.
+- **Known limit.** Ports published by Docker or by Podman run as root stay
+  reachable on every network: publish them to `127.0.0.1` unless they are
+  meant to be reached (rootless Podman is covered).
+- An install whose firewall default zone was changed by hand keeps it.
+  Design: `docs/design/firewall-zone.md`.
+
 ### Changed (2026-12-07, security review)
 - **Two privileged programs fewer.** The image no longer carries
   open-vm-tools-desktop, whose setuid `vmware-user-suid-wrapper` serves

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lucciola: a network the owner trusts (home, office). Fedora's
+     FedoraWorkstation zone without SSH, which Remote Login gives only to
+     its own tunnels and devices: ports 1025-65535 open, so the TV can reach
+     Lanterna, the phone KDE Connect, Steam its other PCs. Phone and
+     Sunshine add their ports here, and only here
+     (/usr/libexec/lucciola/network allow). -->
+<zone>
+  <short>Lucciola trusted</short>
+  <description>A network you trust (home, office): devices on it can reach this PC on ports 1025 to 65535.</description>
+  <service name="dhcpv6-client"/>
+  <service name="samba-client"/>
+  <port protocol="udp" port="1025-65535"/>
+  <port protocol="tcp" port="1025-65535"/>
+  <forward/>
+</zone>

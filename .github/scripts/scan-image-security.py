@@ -78,6 +78,10 @@ CONFIG_GLOBS = (
     "etc/ssh/sshd_config", "etc/ssh/sshd_config.d/*",
     "etc/security/*.conf",
     "etc/firewalld/firewalld.conf", "etc/crypttab",
+    # what each network lets in: Lucciola's zones and the mDNS policy, and
+    # anything that would override them in /etc (decision D2, 2026-12-07)
+    "usr/lib/firewalld/zones/lucciola-*.xml", "usr/lib/firewalld/policies/lucciola-*.xml",
+    "etc/firewalld/zones/*", "etc/firewalld/policies/*",
     # what the login screen runs, as whom, and whether it logs anyone in
     # without a password ([initial_session]): Lucciola's greetd, 2026-10
     "etc/greetd/*",
