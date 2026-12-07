@@ -338,16 +338,30 @@ def undecided(st=None):
             if n["kind"] == "public" and n["can_trust"] and not n["decided"] and n["uuid"] not in asked]
 
 
-def ask(net):
-    """The notification for one network; its id, or None when no
-    notification daemon answered (ask again at the next change)."""
-    rc, out, _ = run([NOTIFY, "-i", "network-wireless-symbolic", "-A", "trust:I trust this network",
-                      "-A", "default:Open Lucciola System",
-                      f"{net['name']} is a public network",
-                      "Nothing on this network can reach this PC. If it is your home or office, trust it: "
-                      "the TV, the phone and other computers on it can then reach this PC."])
-    ident = out.strip()
-    return int(ident) if rc == 0 and ident.isdigit() else None
+def ask(net, bus):
+    """The notification for one network, sent on the notifier's own bus
+    connection; its id, or None when no notification daemon answered.
+
+    Not through margine-notify: Noctalia (5.6) sends ActionInvoked only to
+    the connection that sent the notification, and margine-notify's gdbus
+    has exited by then. A click on "I trust this network" reached nobody
+    (2026-12-07, the first trust on the owner's laptop)."""
+    from gi.repository import Gio, GLib
+
+    icon = "network-wireless-symbolic"
+    try:
+        reply = bus.call_sync(
+            "org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
+            "Notify", GLib.Variant("(susssasa{sv}i)", (
+                "Lucciola", 0, icon, f"{net['name']} is a public network",
+                "Nothing on this network can reach this PC. If it is your home or office, trust it: "
+                "the TV, the phone and other computers on it can then reach this PC.",
+                ["trust", "I trust this network", "default", "Open Lucciola System"],
+                {"image-path": GLib.Variant("s", icon), "urgency": GLib.Variant("y", 1)}, -1)),
+            GLib.VariantType("(u)"), Gio.DBusCallFlags.NONE, 10000, None)
+    except GLib.Error:
+        return None
+    return reply.unpack()[0]
 
 
 def watch():
@@ -361,8 +375,9 @@ def watch():
     def check():
         timer[0] = 0
         for net in undecided():
-            ident = ask(net)
-            if ident is None:
+            ident = ask(net, session)
+            if ident is None:  # Noctalia not up yet (login): ask again soon
+                timer[0] = GLib.timeout_add_seconds(10, check)
                 break
             remember_asked(net["uuid"])
             pending[ident] = net

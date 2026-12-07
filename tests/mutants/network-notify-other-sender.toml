@@ -1,0 +1,9 @@
+# The notifier sends its question on the bus connection that listens for the
+# buttons. Noctalia (5.6) sends ActionInvoked only to the sender: from any
+# other connection (margine-notify's gdbus until 2026-12-07) a click on
+# "I trust this network" reached nobody and the network stayed public.
+name = "network-notify-other-sender"
+file = "lucciola/system_files/usr/libexec/lucciola/network"
+old = '''            ident = ask(net, session)'''
+new = '''            ident = ask(net, Gio.DBusConnection.new_for_address_sync(Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION, None), Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None))'''
+must_fail = "bash tests/network.test.sh"
