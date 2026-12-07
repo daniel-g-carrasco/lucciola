@@ -428,13 +428,27 @@ def allow(items):
 
 def deny(items):
     """Closed everywhere Lucciola may have opened it: the trusted zone, and
-    the default zone of older installs."""
+    the default zone of older installs. A port goes only where it is an
+    entry of its own: asked to remove 47998/udp from a zone that holds
+    1025-65535/udp, firewalld splits the range in two (seen in the lab,
+    firewalld 2.5.2, 2026-12-07), and the trusted zone would no longer be
+    what it says. Inside the range it stays open, as everything above 1024
+    is on a trusted network."""
     need_root("deny")
     for item in items:
         flag = item_flag(item)
         for zone in (TRUSTED, PUBLIC, LEGACY):
-            firewall(f"--zone={zone}", f"--remove-{flag}={item}")
-        say(f"{item}: closed")
+            if flag == "service":
+                firewall(f"--zone={zone}", f"--remove-service={item}")
+                continue
+            for layer in (["--permanent"], []):
+                rc, out, _ = run(["firewall-cmd", *layer, f"--zone={zone}", "--list-ports"])
+                if rc == 0 and item in out.split():
+                    run(["firewall-cmd", *layer, f"--zone={zone}", f"--remove-port={item}"])
+        if flag == "port" and allowed(item):
+            say(f"{item}: closed for this feature; trusted networks let in every port above 1024 anyway")
+        else:
+            say(f"{item}: closed")
 
 
 def allowed(item):

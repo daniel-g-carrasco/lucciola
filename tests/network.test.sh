@@ -46,9 +46,24 @@ def inport(port, proto):
 for a in args:
     key, _, val = a.partition("=")
     kind = {"service": "services", "port": "ports", "rich-rule": "rules"}.get(key.split("-", 3)[-1] if key.startswith("--") else "", None)
-    if key in ("--add-service", "--add-port", "--add-rich-rule"):
+    if key == "--add-port" and inport(int(val.split("/")[0].split("-")[0]), val.split("/")[1]):
+        print(f"Warning: ALREADY_ENABLED: {val}", file=sys.stderr)
+    elif key in ("--add-service", "--add-port", "--add-rich-rule"):
         lst = z[{"--add-service": "services", "--add-port": "ports", "--add-rich-rule": "rules"}[key]]
         lst += [val] if val not in lst else []
+    elif key == "--remove-port" and val not in z["ports"] and "-" not in val:
+        # firewalld 2.5.2 splits a range that holds the port (lab, 2026-12-07)
+        port, proto = int(val.split("/")[0]), val.split("/")[1]
+        kept = []
+        for p in z["ports"]:
+            m = re.match(r"(\d+)(?:-(\d+))?/(\w+)$", p)
+            lo, hi = int(m.group(1)), int(m.group(2) or m.group(1))
+            if m.group(3) == proto and lo <= port <= hi:
+                kept += [f"{lo}-{port - 1}/{proto}" if port - 1 > lo else f"{lo}/{proto}"] if port > lo else []
+                kept += [f"{port + 1}-{hi}/{proto}" if hi > port + 1 else f"{hi}/{proto}"] if port < hi else []
+            else:
+                kept.append(p)
+        z["ports"] = kept
     elif key in ("--remove-service", "--remove-port", "--remove-rich-rule"):
         k = {"--remove-service": "services", "--remove-port": "ports", "--remove-rich-rule": "rules"}[key]
         z[k] = [x for x in z[k] if x != val]
@@ -236,10 +251,12 @@ check "a zone set by hand is named" grep -q '^Wi-Fi Casetta (wlp1s0): in the fir
 # ── the features' openings ───────────────────────────────────────────────
 run allow kdeconnect 47984/tcp 48010/udp
 check "allow (rc $RC)" [ "$RC" = 0 ]
-check "...in the trusted zone, both layers" [ "$(fw '[("kdeconnect" in d[l]["lucciola-trusted"]["services"], "47984/tcp" in d[l]["lucciola-trusted"]["ports"]) for l in ("permanent", "runtime")]')" = "[(True, True), (True, True)]" ]
+check "...in the trusted zone, both layers" [ "$(fw '["kdeconnect" in d[l]["lucciola-trusted"]["services"] for l in ("permanent", "runtime")]')" = "[True, True]" ]
 check "...and nowhere in the public zone" [ "$(fw 'd["permanent"]["lucciola-public"]["services"] + d["runtime"]["lucciola-public"]["ports"]')" = "['dhcpv6-client']" ]
 run allowed kdeconnect
 check "allowed: yes for an open service (rc $RC)" [ "$RC" = 0 ]
+run allowed 47984/tcp
+check "...and for a port the trusted range holds (rc $RC)" [ "$RC" = 0 ]
 run allowed sunshine
 check "allowed: no for one that is not (rc $RC)" [ "$RC" = 1 ]
 run allow "ssh; rm -rf /"
@@ -249,6 +266,10 @@ check "...a malformed port too (rc $RC)" [ "$RC" != 0 ]
 run deny kdeconnect 47984/tcp
 check "deny closes it in the trusted zone (rc $RC)" [ "$RC$(fw '"kdeconnect" in d["runtime"]["lucciola-trusted"]["services"] or "47984/tcp" in d["permanent"]["lucciola-trusted"]["ports"]')" = 0False ]
 check "...and in FedoraWorkstation, where older installs opened it" [ "$(fw '"kdeconnect" in d["permanent"]["FedoraWorkstation"]["services"]')" = False ]
+run allow 48010/udp
+check "a port inside the trusted range is open already: no entry of its own" [ "$(fw 'd["permanent"]["lucciola-trusted"]["ports"]')" = "['1025-65535/udp', '1025-65535/tcp']" ]
+run deny 48010/udp
+check "...and closing it does not split the range, in either zone" [ "$(fw '[d[l][z]["ports"][:2] for l in ("permanent", "runtime") for z in ("lucciola-trusted", "FedoraWorkstation")]')" = "$(printf '%s' "[['1025-65535/udp', '1025-65535/tcp'], ['1025-65535/udp', '1025-65535/tcp'], ['1025-65535/udp', '1025-65535/tcp'], ['1025-65535/udp', '1025-65535/tcp']]")" ]
 
 # The features go through the helper, so they open on trusted networks alone.
 F="$ROOT/build_files/system_files/usr/libexec/lucciola/feature"
@@ -274,7 +295,7 @@ python3 -I -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["default"
 run migrate
 check "migrate (rc $RC)" [ "$RC" = 0 ]
 for l in permanent runtime; do
-  check "Phone's service and Sunshine's port moved to the trusted zone ($l)" [ "$(fw "\"kdeconnect\" in d[\"$l\"][\"lucciola-trusted\"][\"services\"] and \"47984/tcp\" in d[\"$l\"][\"lucciola-trusted\"][\"ports\"]")" = True ]
+  check "Phone's service moved to the trusted zone, Sunshine's port is in its range ($l)" [ "$(fw "\"kdeconnect\" in d[\"$l\"][\"lucciola-trusted\"][\"services\"] and d[\"$l\"][\"lucciola-trusted\"][\"ports\"] == [\"1025-65535/udp\", \"1025-65535/tcp\"]")" = True ]
   check "...a rule from one address to both zones ($l)" [ "$(fw "[any(\"192.168.2.30\" in r for r in d[\"$l\"][z][\"rules\"]) for z in (\"lucciola-public\", \"lucciola-trusted\")]")" = "[True, True]" ]
   check "...a rule from anyone to the trusted zone alone ($l)" [ "$(fw "[any(\"873\" in r for r in d[\"$l\"][z][\"rules\"]) for z in (\"lucciola-public\", \"lucciola-trusted\")]")" = "[False, True]" ]
   check "...and out of FedoraWorkstation, Fedora's own entries kept ($l)" [ "$(fw "d[\"$l\"][\"FedoraWorkstation\"]")" = "{'services': ['dhcpv6-client', 'samba-client'], 'ports': ['1025-65535/udp', '1025-65535/tcp'], 'rules': []}" ]
