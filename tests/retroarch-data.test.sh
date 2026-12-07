@@ -113,8 +113,8 @@ rm "$T/usr/bin/retroarch"; newhome nobin; run sync --timer
 check "no /usr/bin/retroarch: nothing downloaded" bash -c "[ $RC = 0 ] && [ ! -s '$T/log' ]"
 touch "$T/usr/bin/retroarch"
 
-# A user who already started RetroArch (Daniel's case): the cfg on the defaults, empty folders.
-newhome daniel; ra_cfg; run sync --timer
+# A user who already started RetroArch (the usual case on an installed laptop): the cfg on the defaults, empty folders.
+newhome owner; ra_cfg; run sync --timer
 check "sync: rc 0 ($RC), four archives downloaded" bash -c "[ $RC = 0 ] && [ \"\$(grep -c '^curl ' '$T/log')\" = 4 ]"
 check "the menu icons land in assets_directory" bash -c "[ -f '$(RA)/assets/ozone/png/icons/folder.png' ] && [ -f '$(RA)/assets/xmb/monochrome/png/core.png' ]"
 check "controller profiles in autoconfig, databases in database/rdb, core information in cores" bash -c "[ -f '$(RA)/autoconfig/udev/Xbox Controller.cfg' ] && [ -f '$(RA)/database/rdb/Nintendo - Game Boy Advance.rdb' ] && [ -f '$(RA)/cores/mgba_libretro.info' ]"
