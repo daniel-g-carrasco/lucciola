@@ -188,7 +188,7 @@ jobs:
         # pre-installed toolchain directories instead of apt-removing
         # packages, which is why it survives 26.04: v9 died there on
         # `Unable to locate package powershell`.
-        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6 # v10
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6 # master
 
       - name: Checkout
         # SHA-pinned for supply-chain safety. Comment is the human-readable
@@ -1077,7 +1077,7 @@ jobs:
         # below: checked on 2026-12-05 with skopeo 1.25 against a local
         # registry. The same version in every workflow that installs cosign;
         # Renovate moves them together (renovate.json5).
-        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6  # v4.1.2
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
         with:
           cosign-release: v3.1.6
 
