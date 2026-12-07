@@ -24,6 +24,13 @@ stable release is cut.
   `refresh` downloads Lucciola's pieces again. After a RetroArch update
   they are refreshed on their own.
 
+### Fixed (2026-12-07, CPU scheduler tools)
+- **The scheduler tools stay on their release.** The CachyOS add-ons
+  repository started offering a development snapshot of `scxctl` and
+  `scx_loader` (`scx-tools-git`) that the build would have picked over the
+  released 1.2.0. The build now asks for the release by name and stops if a
+  snapshot gets in.
+
 ### Fixed (2026-12-07, networks you trust)
 - **The notification's *I trust this network* button works.** The click
   did nothing: the network stayed public and no message said so. The

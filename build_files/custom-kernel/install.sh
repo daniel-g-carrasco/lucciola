@@ -546,8 +546,15 @@ log "Enabling kernel-cachyos-addons COPR for scx-scheds"
 copr_enable_direct bieszczaders/kernel-cachyos-addons "$COPR_ADDONS_FPR" || exit 1
 # Same COPR host as the kernel (copr.fedorainfracloud.org), same 5xx /
 # Curl-timeout brownouts — same shared retry helper.
-retry 5 30 bash -c 'dnf -y clean metadata >/dev/null 2>&1 || true; exec dnf -y install --refresh scx-scheds' \
+# scx-tools (scxctl, scx_loader) by name: since 2026-12-07 the COPR also
+# carries scx-tools-git, a git snapshot that Provides scx-tools at a higher
+# version, and dnf took it for scx-scheds' dependency. Named, the release
+# wins (the two conflict); the check below keeps a snapshot out.
+retry 5 30 bash -c 'dnf -y clean metadata >/dev/null 2>&1 || true; exec dnf -y install --refresh scx-scheds scx-tools' \
   || { err "scx-scheds install FAILED after 5 attempts (kernel-cachyos-addons COPR likely down)"; exit 1; }
+if rpm -qa --qf '%{NAME}\n' | grep -E '^scx-.*-git$'; then
+  err "a git snapshot of the scx packages got in (above): the image ships released scx-scheds and scx-tools"; exit 1
+fi
 rm -f /etc/yum.repos.d/_copr*kernel-cachyos-addons*.repo
 log "scx-scheds installed:"
 ls /usr/bin/scx_* 2>/dev/null | sed 's|^/usr/bin/||' | sort
