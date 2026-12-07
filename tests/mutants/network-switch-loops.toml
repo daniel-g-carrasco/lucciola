@@ -1,0 +1,9 @@
+# The Network switch of Lucciola System acts only on a change away from the
+# network's known state: its own reset notifies after the guard is down, and
+# without this check trusting a network made it public at once, in a loop
+# (seen in the window under GTK's broadway backend, 2026-12-07).
+name = "network-switch-loops"
+file = "build_files/system_files/usr/libexec/margine/system-gui"
+old = '''        if self._net_guard or wanted == (net.get("kind") == "trusted"):'''
+new = '''        if self._net_guard:'''
+must_fail = "bash tests/system-logic.test.sh"

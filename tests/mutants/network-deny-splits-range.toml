@@ -1,0 +1,8 @@
+# Closing a feature's port never splits the trusted zone's 1025-65535 range:
+# firewalld 2.5.2 cuts the range in two when asked to remove a port inside
+# it (lab, 2026-12-07).
+name = "network-deny-splits-range"
+file = "lucciola/system_files/usr/libexec/lucciola/network"
+old = '''                if rc == 0 and item in out.split():'''
+new = '''                if True:'''
+must_fail = "bash tests/network.test.sh"

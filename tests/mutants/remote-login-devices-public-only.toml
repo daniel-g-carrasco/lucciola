@@ -1,0 +1,8 @@
+# Remote Login's devices get in on public and trusted networks alike: with
+# their rule in one zone only, SSH from the home server would stop on the
+# other (decision D2, 2026-12-07).
+name = "remote-login-devices-public-only"
+file = "lucciola/system_files/usr/libexec/lucciola/remote-login"
+old = '''    zones = [network.PUBLIC, network.TRUST_ZONE, default.strip()]'''
+new = '''    zones = [network.PUBLIC, default.strip()]'''
+must_fail = "bash tests/remote-login.test.sh"

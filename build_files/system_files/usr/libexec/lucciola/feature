@@ -37,6 +37,10 @@ PHONE_LIST=/usr/share/margine/phone-packages.txt
 PHONE_AUTOSTART_SRC=/usr/share/lucciola/phone/org.kde.kdeconnect.nonplasma.desktop
 PHONE_AUTOSTART=/etc/xdg/autostart/org.kde.kdeconnect.nonplasma.desktop
 PHONE_FIREWALL_SERVICE=kdeconnect
+# Ports a feature needs go through the network helper, which opens them on
+# trusted networks only (decision D2, 2026-12-07): on a public one nothing
+# reaches this PC, Phone and Sunshine included.
+NETWORK="${LUCCIOLA_NETWORK:-/usr/libexec/lucciola/network}"
 FLATHUB=https://dl.flathub.org/repo/flathub.flatpakrepo
 
 GAMING_FLATPAKS=(com.valvesoftware.Steam net.lutris.Lutris com.heroicgameslauncher.hgl
@@ -391,7 +395,7 @@ sunshine_status() {
   if has_flatpak "$SUNSHINE_APP"; then
     local rule="the input rule is missing"
     [[ -f "$SUNSHINE_UDEV" ]] && rule="virtual input and the streaming ports are set up"
-    state installed "Sunshine is installed; $rule"
+    state installed "Sunshine is installed; $rule; it streams on trusted networks"
   else
     state absent "Stream games and the desktop to a Moonlight client; experimental"
   fi
@@ -405,9 +409,7 @@ sunshine_install() {
   say udevadm control --reload-rules
   say udevadm trigger --subsystem-match=misc || true
   if command -v firewall-cmd >/dev/null 2>&1; then
-    local p
-    for p in "${SUNSHINE_PORTS[@]}"; do firewall-cmd --permanent --add-port="$p" >/dev/null || true; done
-    say firewall-cmd --reload >/dev/null || true
+    say "$NETWORK" allow "${SUNSHINE_PORTS[@]}" || true
   fi
 }
 sunshine_remove() {
@@ -415,9 +417,7 @@ sunshine_remove() {
   rm -f "$SUNSHINE_UDEV"
   say udevadm control --reload-rules || true
   if command -v firewall-cmd >/dev/null 2>&1; then
-    local p
-    for p in "${SUNSHINE_PORTS[@]}"; do firewall-cmd --permanent --remove-port="$p" >/dev/null 2>&1 || true; done
-    say firewall-cmd --reload >/dev/null 2>&1 || true
+    say "$NETWORK" deny "${SUNSHINE_PORTS[@]}" || true
   fi
 }
 
@@ -425,9 +425,9 @@ sunshine_remove() {
 # The service and its indicator come as system packages (kdeconnectd pulls
 # Qt6 and KF6, about 260 MB: a layer, not the image), the indicator gets
 # an autostart entry of ours (Fedora ships upstream's only under
-# applications/), and the firewall learns the service (ports 1714-1764;
-# the FedoraWorkstation zone already opens them, the entry keeps the phone
-# working if the zone is ever tightened). Pairings live in the user's
+# applications/), and the firewall opens the service (ports 1714-1764) on
+# trusted networks; the trusted zone opens them anyway, the entry keeps the
+# phone working if that zone is ever narrowed. Pairings live in the user's
 # ~/.config/kdeconnect and are never touched: the phone is known again
 # when the layer comes back.
 phone_pkgs() {
@@ -441,10 +441,10 @@ phone_status() {
     installed)
       local extras=""
       [[ -f "$PHONE_AUTOSTART" ]] || extras+="; the indicator's autostart entry is missing"
-      if command -v firewall-cmd >/dev/null 2>&1 && ! firewall-cmd --query-service="$PHONE_FIREWALL_SERVICE" >/dev/null 2>&1; then
+      if command -v firewall-cmd >/dev/null 2>&1 && ! "$NETWORK" allowed "$PHONE_FIREWALL_SERVICE" >/dev/null 2>&1; then
         extras+="; the firewall service is not on"
       fi
-      state installed "KDE Connect $(rpm -q --qf '%{VERSION}' kdeconnectd) is installed; pair from the KDE Connect app on the phone, same Wi-Fi$extras" ;;
+      state installed "KDE Connect $(rpm -q --qf '%{VERSION}' kdeconnectd) is installed; pair from the KDE Connect app on the phone, on a trusted Wi-Fi$extras" ;;
     pending)   state pending "KDE Connect is layered and works after a restart" ;;
     absent)    state absent "Notifications, clipboard, files, media and more between an Android phone and this PC, with the KDE Connect app" ;;
     *)         state partial "Some of the phone packages are installed" ;;
@@ -457,8 +457,7 @@ phone_install() {
   install -Dm0644 "$PHONE_AUTOSTART_SRC" "$PHONE_AUTOSTART"
   echo "+ autostart entry for the indicator: $PHONE_AUTOSTART"
   if command -v firewall-cmd >/dev/null 2>&1; then
-    say firewall-cmd --permanent --add-service="$PHONE_FIREWALL_SERVICE" >/dev/null || true
-    say firewall-cmd --reload >/dev/null || true
+    say "$NETWORK" allow "$PHONE_FIREWALL_SERVICE" || true
   fi
 }
 phone_remove() {
@@ -467,8 +466,7 @@ phone_remove() {
   uninstall_layered "${pkgs[@]}"
   rm -f "$PHONE_AUTOSTART"
   if command -v firewall-cmd >/dev/null 2>&1; then
-    say firewall-cmd --permanent --remove-service="$PHONE_FIREWALL_SERVICE" >/dev/null 2>&1 || true
-    say firewall-cmd --reload >/dev/null 2>&1 || true
+    say "$NETWORK" deny "$PHONE_FIREWALL_SERVICE" || true
   fi
   echo "the pairings in ~/.config/kdeconnect stay"
 }

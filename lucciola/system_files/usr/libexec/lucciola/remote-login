@@ -13,20 +13,26 @@ On means sshd running, and the firewall letting SSH through only from:
     office tunnel, not a commercial VPN) is put in the firewalld zone
     lucciola-tunnel, which then allows SSH and nothing else;
   - the devices listed in /etc/lucciola/remote-login/devices ("ADDRESS NAME"
-    per line), each a rich rule in the default zone that accepts SSH from that
-    address alone.
+    per line), each a rich rule that accepts SSH from that address alone, in
+    both of Lucciola's zones (public and trusted, from
+    /usr/libexec/lucciola/network zones) and in the default zone if the owner
+    chose another one: a device is let in whatever the network is marked.
 Nobody else on the network can even see the port: the old switch opened SSH
 to the whole network, a café's Wi-Fi included (2026-11-08).
 
-Rich rules for SSH found in the default zone the first time the list is
-needed (added by hand before this existed) become devices called "Added by
-hand", so turning it on or off never drops an access somebody set up. The
+Rich rules for SSH found in those zones or in FedoraWorkstation (the default
+zone until 2026-12) the first time the list is needed (added by hand before
+this existed) become devices called "Added by hand", so turning it on or off
+never drops an access somebody set up; on, they move out of
+FedoraWorkstation into the zones above. The
 window (Lucciola System, Login) and the bar plugin (lucciola/remote_login)
 read `status --json` and run the changes through
 /usr/libexec/lucciola/admin ssh-on, ssh-off, ssh-allow, ssh-forget.
 """
 
 import getpass
+import importlib.machinery
+import importlib.util
 import ipaddress
 import json
 import os
@@ -40,6 +46,19 @@ ADOPTED_NAME = "Added by hand"
 NAME = re.compile(r"^[\w .,'()&+-]{1,40}$")
 SSH_RULE = re.compile(r'^rule family="ipv[46]" source address="([^"]+)" service name="ssh" accept$')
 SKIP_INTERFACES = ("lo", "podman", "docker", "veth", "virbr", "br-", "vnet")
+
+
+def load_network():
+    """/usr/libexec/lucciola/network as a module: the zone names and the
+    nmcli parsing live there, once."""
+    path = os.environ.get("REMOTE_LOGIN_NETWORK", "/usr/libexec/lucciola/network")
+    loader = importlib.machinery.SourceFileLoader("lucciola_network", path)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+network = load_network()
 
 
 def run(argv, check=False):
@@ -116,15 +135,31 @@ def write_devices(devices):
     os.replace(tmp, DEVICES)
 
 
-def ssh_rules(permanent):
-    """Addresses of the SSH rich rules in the default zone."""
-    argv = ["firewall-cmd", "--list-rich-rules"] + (["--permanent"] if permanent else [])
-    rc, out, _ = run(argv)
+def device_zones():
+    """Where a device's rule goes: Lucciola's public and trusted zones, and
+    the default zone when the owner set another one."""
+    _, default, _ = run(["firewall-cmd", "--get-default-zone"])
+    zones = [network.PUBLIC, network.TRUST_ZONE, default.strip()]
+    return [z for z in dict.fromkeys(zones) if z and z != ZONE and z != "not running"]
+
+
+def rule_zones():
+    """Where device rules may be found: the zones above, and Fedora's old
+    default zone, which held them until 2026-12."""
+    return list(dict.fromkeys(device_zones() + [network.LEGACY]))
+
+
+def ssh_rules(permanent, zones=None):
+    """Addresses of the SSH rich rules in the given zones (all of
+    rule_zones by default), each once."""
     found = []
-    for line in out.splitlines() if rc == 0 else []:
-        m = SSH_RULE.match(line.strip())
-        if m:
-            found.append(m.group(1))
+    for zone in zones if zones is not None else rule_zones():
+        argv = ["firewall-cmd", f"--zone={zone}", "--list-rich-rules"] + (["--permanent"] if permanent else [])
+        rc, out, _ = run(argv)
+        for line in out.splitlines() if rc == 0 else []:
+            m = SSH_RULE.match(line.strip())
+            if m and m.group(1) not in found:
+                found.append(m.group(1))
     return found
 
 
@@ -146,24 +181,6 @@ def devices_adopting():
 
 # ── tunnels ──────────────────────────────────────────────────────────────
 
-def split_terse(line):
-    """nmcli -t fields: ':' separates, '\\:' is a colon inside a field."""
-    fields, cur, i = [], "", 0
-    while i < len(line):
-        if line[i] == "\\" and i + 1 < len(line):
-            cur += line[i + 1]
-            i += 2
-            continue
-        if line[i] == ":":
-            fields.append(cur)
-            cur = ""
-        else:
-            cur += line[i]
-        i += 1
-    fields.append(cur)
-    return fields
-
-
 def peers_route_everything(peers_text):
     """`nmcli -g wireguard.peers` -> True when a peer takes all traffic."""
     for m in re.finditer(r"allowed-ips=([^ ]*)", peers_text or ""):
@@ -179,7 +196,7 @@ def tunnels():
     rc, out, _ = run(["nmcli", "-t", "-f", "UUID,TYPE,NAME,DEVICE", "connection", "show"])
     found = []
     for line in out.splitlines() if rc == 0 else []:
-        f = split_terse(line)
+        f = network.split_terse(line)
         if len(f) < 4 or f[1] != "wireguard":
             continue
         uuid, name, device = f[0], f[2], f[3]
@@ -207,14 +224,16 @@ def status():
     running = active.strip() == "active"
     rc, zone_ssh, _ = run(["firewall-cmd", f"--zone={ZONE}", "--query-service=ssh"])
     tunnel_open = rc == 0 and zone_ssh.strip() == "yes"
-    _, all_ssh, _ = run(["firewall-cmd", "--query-service=ssh"])
-    open_to_all = all_ssh.strip() in ("yes", "not running")
+    zones = device_zones()
+    _, state, _ = run(["firewall-cmd", "--state"])
+    open_to_all = state.strip() == "not running" or any(
+        run(["firewall-cmd", f"--zone={z}", "--query-service=ssh"])[1].strip() == "yes" for z in zones)
     devices = read_devices()
     if devices is None:
         # Before the first on or off nothing is written yet: the rules added by
         # hand are already who may come in, so they show as such.
         devices = [(a, ADOPTED_NAME) for a in dict.fromkeys(filter(None, map(normalize, ssh_rules(permanent=True))))]
-    live = set(ssh_rules(permanent=False))
+    live = set.intersection(*(set(ssh_rules(permanent=False, zones=[z])) for z in zones)) if zones else set()
     tun = [{"name": t["name"], "active": bool(t["device"]), "own": t["own"],
             "covered": t["zone"] == ZONE} for t in tunnels()]
     if not running:
@@ -268,12 +287,16 @@ def turn_on():
     devices = devices_adopting()
     run(["systemctl", "enable", "--now", "sshd.service"], check=True)
     firewall(f"--zone={ZONE}", "--add-service=ssh")
-    firewall("--remove-service=ssh")   # the old switch opened it to everyone
     wanted = {a for a, _ in devices}
-    for address in set(ssh_rules(permanent=True)) - wanted:
-        firewall(f"--remove-rich-rule={rule(address)}")
-    for address in wanted:
-        firewall(f"--add-rich-rule={rule(address)}")
+    adding = device_zones()
+    for zone in rule_zones():
+        firewall(f"--zone={zone}", "--remove-service=ssh")   # the old switch opened it to everyone
+        for address in set(ssh_rules(permanent=True, zones=[zone])) | set(ssh_rules(permanent=False, zones=[zone])):
+            if address not in wanted or zone not in adding:
+                firewall(f"--zone={zone}", f"--remove-rich-rule={rule(address)}")
+    for zone in adding:
+        for address in wanted:
+            firewall(f"--zone={zone}", f"--add-rich-rule={rule(address)}")
     own = []
     for t in tunnels():
         if not t["own"]:
@@ -291,9 +314,10 @@ def turn_off():
     devices_adopting()   # keep hand-made rules in the list before closing them
     run(["systemctl", "disable", "--now", "sshd.service"])
     firewall(f"--zone={ZONE}", "--remove-service=ssh")
-    firewall("--remove-service=ssh")
-    for address in set(ssh_rules(permanent=True)) | set(ssh_rules(permanent=False)):
-        firewall(f"--remove-rich-rule={rule(address)}")
+    for zone in rule_zones():
+        firewall(f"--zone={zone}", "--remove-service=ssh")
+        for address in set(ssh_rules(permanent=True, zones=[zone])) | set(ssh_rules(permanent=False, zones=[zone])):
+            firewall(f"--zone={zone}", f"--remove-rich-rule={rule(address)}")
     for t in tunnels():
         if t["zone"] == ZONE:
             run(["nmcli", "connection", "modify", t["uuid"], "connection.zone", ""])
@@ -314,7 +338,8 @@ def allow(address, name):
     write_devices(devices)
     _, active, _ = run(["systemctl", "is-active", "sshd.service"])
     if active.strip() == "active":
-        firewall(f"--add-rich-rule={rule(norm)}")
+        for zone in device_zones():
+            firewall(f"--zone={zone}", f"--add-rich-rule={rule(norm)}")
     say(f"{name} ({norm}) may log in while Remote Login is on")
 
 
@@ -326,7 +351,8 @@ def forget(address):
     if len(kept) == len(devices):
         raise SystemExit(f"remote-login: {address} is not in the list")
     write_devices(kept)
-    firewall(f"--remove-rich-rule={rule(norm)}")
+    for zone in rule_zones():
+        firewall(f"--zone={zone}", f"--remove-rich-rule={rule(norm)}")
     say(f"{norm} may no longer log in")
 
 

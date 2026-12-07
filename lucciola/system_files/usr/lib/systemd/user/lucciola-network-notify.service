@@ -1,0 +1,18 @@
+[Unit]
+Description=Lucciola: ask once about each new network whether to trust it
+Documentation=file:///usr/libexec/lucciola/network
+# Every network is public until the owner trusts it (decision D2). At login
+# and whenever the networks in use change, a Wi-Fi nobody decided about gets
+# one notification with "I trust this network"; the networks already asked
+# about are in ~/.local/state/lucciola/network-asked. graphical-session.target,
+# not default.target: the notification daemon must be up.
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/libexec/lucciola/network watch
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=graphical-session.target

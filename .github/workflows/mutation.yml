@@ -41,8 +41,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Run every mutant (the Fedora-only one aside)
+        # xmllint for tests/system-logic.test.sh, as in lint.yml: without it
+        # that check fails on the unmutated tree and its mutants are "broken".
         run: |
           python3 -c 'import yaml' 2>/dev/null || pip install --quiet pyyaml
+          command -v xmllint >/dev/null || sudo apt-get install -y -qq --no-install-recommends libxml2-utils >/dev/null 2>&1 || true
           python3 .github/scripts/mutation-check.py --exclude-tag fedora
 
       - name: Notify ntfy (a guard did not fail when broken)
