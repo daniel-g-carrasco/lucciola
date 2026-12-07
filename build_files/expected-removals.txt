@@ -18,12 +18,3 @@
 # be deleted, so this file never becomes a permanent allowlist. Added
 # packages are only reported, in the step summary.
 
-open-vm-tools-desktop  2026-12-07  carries the setuid vmware-user-suid-wrapper, for VMware guests only (SECURITY-CLAIMS E6)
-gnome-user-share  2026-12-07  GNOME's WebDAV file sharing, the one package that requires httpd (SECURITY-CLAIMS E6)
-httpd  2026-12-07  its suexec holds cap_setuid and cap_setgid; only gnome-user-share required it (SECURITY-CLAIMS E6)
-httpd-core  2026-12-07  goes with httpd (SECURITY-CLAIMS E6)
-httpd-filesystem  2026-12-07  goes with httpd (SECURITY-CLAIMS E6)
-httpd-tools  2026-12-07  goes with httpd (SECURITY-CLAIMS E6)
-mod_dnssd  2026-12-07  goes with httpd (SECURITY-CLAIMS E6)
-mod_http2  2026-12-07  goes with httpd (SECURITY-CLAIMS E6)
-mod_lua  2026-12-07  goes with httpd (SECURITY-CLAIMS E6)
