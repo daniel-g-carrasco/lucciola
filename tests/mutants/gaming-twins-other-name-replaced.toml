@@ -1,0 +1,7 @@
+# An upgrade of a twin that obsoletes another package removes that package
+# from the image: the "replacing" rows must name the package itself.
+name = "gaming-twins-other-name-replaced"
+file = "build_files/custom-kernel/gaming-align.sh"
+old = '''/^   replacing /        { if ($2 != cur) bad = bad " " cur " replaces " $2; next }'''
+new = '''/^   replacing /        { next }'''
+must_fail = "bash tests/gaming-align.test.sh"

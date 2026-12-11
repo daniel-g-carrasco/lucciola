@@ -21,6 +21,22 @@
 #
 # When the base tag is unreadable (registry blip, or the tag retired,
 # see stale-image-alarm.yml) this does nothing: the alarm owns that.
+#
+# THE LAYERS (2026-12-11)
+#
+# Fedora moves under an image that does not: a stable release keeps only
+# the newest build of a package in updates, so when it pushed
+# libcurl-8.21.0-13 the i686 build of -12, the twin of the x86_64 libcurl
+# in :stable, was gone, and every machine with the native gaming layer
+# stopped updating (rpm-ostree could not depsolve the layer), as did
+# `ujust lucciola-gaming-native` on a new machine. So each tick also runs
+# layer-resolve.sh against :stable for the layers build.yml checks
+# (gaming-native, developer, phone; .github/scripts/layer-watch.sh) and
+# dispatches build.yml, under the same rule as a base move, when one no
+# longer resolves: the build brings the image's packages to what the
+# repositories hold. At most two builds per image: when they do not cure
+# it, no more builds start and ntfy says so at every tick until :stable
+# resolves again.
 name: Rebuild when the base image moves
 
 on:
@@ -36,9 +52,9 @@ concurrency:
 
 jobs:
   watch:
-    name: Compare base digest, dispatch builds if it moved
+    name: Compare base digest and layers, dispatch builds if needed
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     permissions:
       actions: write
       contents: read
@@ -86,28 +102,66 @@ jobs:
             } >> "$GITHUB_OUTPUT"
           fi
 
+      # The layers against the image people run. A step that breaks (a
+      # script error) must not stop the base-move dispatch below, hence
+      # continue-on-error: its outputs are then empty and nothing is done
+      # for the layers.
+      - name: The on-demand layers resolve against :stable
+        id: layers
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STABLE: ghcr.io/${{ github.repository_owner }}/lucciola:stable
+        run: .github/scripts/layer-watch.sh "$STABLE"
+
       - name: Dispatch the builds
-        if: steps.cmp.outputs.moved == 'true'
+        if: steps.cmp.outputs.moved == 'true' || steps.layers.outputs.rebuild == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_DIGEST: ${{ steps.cmp.outputs.base_digest }}
+          MOVED: ${{ steps.cmp.outputs.moved }}
+          BROKEN: ${{ steps.layers.outputs.broken }}
         run: |
           set -euo pipefail
+          if [ "$MOVED" = true ]; then
+            WHY="the base moved to ${BASE_DIGEST:0:19}"
+          else
+            WHY="the layers no longer resolving against :stable: $BROKEN"
+          fi
           for wf in build.yml; do
             # cancel-in-progress on build.yml: never dispatch on top of a
             # live run, the next tick (6h) retries.
             BUSY="$(gh run list --workflow "$wf" --branch main --status in_progress --json databaseId --jq 'length')"
             QUEUED="$(gh run list --workflow "$wf" --branch main --status queued --json databaseId --jq 'length')"
             if [ "$BUSY" != "0" ] || [ "$QUEUED" != "0" ]; then
-              echo "::notice::$wf already running or queued; not dispatching (base ${BASE_DIGEST:0:19}). Next tick retries."
+              echo "::notice::$wf already running or queued; not dispatching for $WHY. Next tick retries."
               continue
             fi
             gh workflow run "$wf" --ref main
-            echo "::notice::dispatched $wf because the base moved to ${BASE_DIGEST:0:19}"
+            echo "::notice::dispatched $wf because of $WHY"
           done
 
+      - name: Notify ntfy (a layer still does not resolve after the rebuilds)
+        if: steps.layers.outputs.stuck == 'true'
+        env:
+          NTFY_URL: ${{ secrets.NTFY_TOPIC_URL }}
+          MSG: ${{ steps.layers.outputs.message }}
+        run: |
+          if [[ -z "${NTFY_URL:-}" ]]; then
+            echo "NTFY_TOPIC_URL secret not set, skipping notification."
+            exit 0
+          fi
+          curl --silent --show-error --fail \
+            -H "Title: Lucciola: a layer does not resolve against :stable" \
+            -H "Priority: high" \
+            -H "Tags: warning,package" \
+            -H "Click: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            -d "$MSG" \
+            "$NTFY_URL" >/dev/null || echo "ntfy notify failed (non-fatal)"
+
       - name: Wait for the image build, then run smoke-boot on the candidate
-        if: steps.cmp.outputs.moved == 'true'
+        if: steps.cmp.outputs.moved == 'true' || steps.layers.outputs.rebuild == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -1,0 +1,8 @@
+# A look that passes ends nothing on its own: on 2026-12-11 the unfixed
+# image of the 10th resolved on a mirror still serving libcurl -12. Here the
+# first passing look decides, and the break goes unnoticed.
+name = "layer-watch-first-pass-wins"
+file = ".github/scripts/layer-watch.sh"
+old = '''  while (( ${#looks} < 3 && passes < 2 && fails < 2 )); do'''
+new = '''  while (( ${#looks} < 3 && passes < 1 && fails < 2 )); do'''
+must_fail = "bash tests/layer-watch.test.sh"

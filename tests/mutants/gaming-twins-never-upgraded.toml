@@ -1,0 +1,8 @@
+# The round brings the x86_64 twins of the i686 chain to the newest build
+# (2026-12-11, libcurl-8.21.0-12 left behind by -13); without the call the
+# image keeps whatever builds its base had.
+name = "gaming-twins-never-upgraded"
+file = "build_files/custom-kernel/gaming-align.sh"
+old = '''  gaming_twins_upgrade "$plan"'''
+new = '''  return 0'''
+must_fail = "bash tests/gaming-align.test.sh"

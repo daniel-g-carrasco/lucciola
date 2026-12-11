@@ -1,0 +1,8 @@
+# One failing look is not a broken layer: a mirror behind the others
+# (libcurl -12 on one, -13 on another, 2026-12-11) fails an image that is
+# fine, and one look would start a build for nothing. Two looks must fail.
+name = "layer-watch-one-look"
+file = ".github/scripts/layer-watch.sh"
+old = '''  if (( fails >= 2 )); then'''
+new = '''  if (( fails >= 1 )); then'''
+must_fail = "bash tests/layer-watch.test.sh"
