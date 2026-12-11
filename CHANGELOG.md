@@ -13,8 +13,8 @@ stable release is cut.
   build of -12 left the repositories, and every machine with
   `ujust lucciola-gaming-native` stopped updating ("Could not depsolve
   transaction", libcurl, libproxy, gtk3, SDL3 i686); the recipe failed on
-  new machines too. Each image now brings the packages that steam's
-  32-bit libraries pair with to the newest build Fedora has, and every six
+  new machines too. A new image cures it, since each build aligns the
+  image with what Fedora holds that day; nothing started one. Now every six
   hours Lucciola checks the gaming, developer and phone layers against the
   published image: when one no longer installs, a new image is built,
   which lands on your machine with the next update. If two new images do

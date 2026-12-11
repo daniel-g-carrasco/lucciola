@@ -250,9 +250,7 @@ jobs:
         # names a build no mirror holds is thrown away and planned again on
         # fresh metadata (expat-2.8.5, 2026-10-21); a layer that does not
         # resolve stops at once; only x86_64 and noarch replacements are
-        # aligned, never the i686 chain; the x86_64 twins of the chain go to
-        # the newest build only when that adds and removes nothing. See
-        # tests/gaming-align.test.sh.
+        # aligned, never the i686 chain. See tests/gaming-align.test.sh.
         run: bash tests/gaming-align.test.sh
       - name: Layer watch starts a build, at most twice per image
         # .github/scripts/layer-watch.sh (base-watch.yml) on a fake podman,

@@ -1,8 +1,0 @@
-# The twins go to the newest build only in an upgrade in place: a plan
-# that also installs a package (a new dependency) would put a package in
-# the image it did not have. Every section counts as "Upgrading:" here.
-name = "gaming-twins-any-section"
-file = "build_files/custom-kernel/gaming-align.sh"
-old = '''/^[A-Z][A-Za-z ,]*:$/   { sec = $0; if (sec != "Upgrading:") bad = bad " " sec; next }'''
-new = '''/^[A-Z][A-Za-z ,]*:$/   { sec = "Upgrading:"; next }'''
-must_fail = "bash tests/gaming-align.test.sh"

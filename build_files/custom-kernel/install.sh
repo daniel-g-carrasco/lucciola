@@ -650,28 +650,24 @@ log "Base now ships: steam-devices + the gstreamer bad/ugly codecs (negativo17)"
 # Weak dependencies stay out of the plan, as they did in the bake: lutris
 # recommends wine and the mingw libraries (1.9 GB).
 #
-# Then the twins (2026-12-11): every x86_64 package of the image whose
-# i686 build the plan installs goes to the newest build the repositories
-# hold, if that is an upgrade in place (no package added or removed). The
-# first step upgrades only what the chain needs that day; libcurl-8.21.0-12
-# was enough on 2026-12-10, and when Fedora pushed -13 the -12 i686 build
-# left the repositories (a stable release keeps the newest build in
-# updates, updates-archive keeps no i686) and no machine with the layer
-# could update. A twin at the newest build is safe until Fedora's next
-# push of it.
-#
 # This makes the layer resolvable against the image as built. It still
 # downloads its chain when someone runs the recipe, against whatever the
 # repositories hold that day: a build pushed after the image can replace
-# the version the image needs, until the next image. base-watch.yml checks
-# the layers against :stable every six hours and starts a build when one
-# stops resolving; the new image takes the newest twins. CI checks the full layer twice: build.yml right after the build
+# the version the image needs, until the next image. On 2026-12-10 Fedora
+# replaced libcurl-8.21.0-12 with -13, the -12 i686 build left the
+# repositories (a stable release keeps the newest build in updates,
+# updates-archive keeps no i686) and no machine with the layer could
+# update. A rebuild cures it: the plan above then upgrades libcurl to -13
+# (verified on 2026-12-11 on that image). base-watch.yml checks the layers
+# against :stable every six hours and starts that build when one stops
+# resolving (.github/scripts/layer-watch.sh). CI checks the full layer
+# twice: build.yml right after the build
 # (.github/scripts/gaming-native-resolve.sh, every installed package locked
 # at its version) and smoke-boot with rpm-ostree on the booted image; a
 # failure of either stops the image.
 #
-# One snapshot of the repositories for the steps. The first plan refreshes
-# the metadata; the alignment, the twins and the second plan reuse it. With
+# One snapshot of the repositories for the three steps. The first plan
+# refreshes the metadata; the alignment and the second plan reuse it. With
 # a refresh at each step, each dnf call can land on a different mirror,
 # and while a push to updates-testing propagates the mirrors disagree: on
 # 2026-10-21 (expat 2.8.5 obsoleted by 2.9.0 at 01:59 UTC) the plan saw

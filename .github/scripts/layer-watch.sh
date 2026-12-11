@@ -21,7 +21,7 @@
 # layer stopped updating (rpm-ostree could not depsolve the layer), as
 # did `ujust lucciola-gaming-native` on a new machine. Builds started on
 # commits, on Sundays and when the base moved: nothing noticed. A build
-# cures it, since the image then takes the newest twins
+# cures it: the build aligns the image with what the repositories hold
 # (build_files/custom-kernel/gaming-align.sh).
 #
 # The verdict is layer-resolve.sh's, against the image people run, and the
