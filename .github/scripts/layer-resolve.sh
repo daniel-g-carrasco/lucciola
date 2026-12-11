@@ -24,7 +24,9 @@
 # has the same edge in a smaller way: gcc must match the image's glibc and
 # libgcc exactly. smoke-boot's rpm-ostree dry runs check this on the booted
 # image; this check runs right after the build, before anything is pushed,
-# and needs no VM.
+# and needs no VM. base-watch.yml runs it again against :stable every six
+# hours (layer-watch.sh), since Fedora can replace a package the layer
+# needs after the image is out.
 #
 # rpm-ostree cannot change a package of the image when it layers. dnf in a
 # container could, so it is held to the same rule: every installed package

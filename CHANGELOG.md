@@ -7,6 +7,21 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Fixed (2026-12-11, native gaming layer)
+- **Machines with the native gaming layer keep updating when Fedora moves.**
+  On 2026-12-10 Fedora replaced libcurl 8.21.0-12 with -13, the 32-bit
+  build of -12 left the repositories, and every machine with
+  `ujust lucciola-gaming-native` stopped updating ("Could not depsolve
+  transaction", libcurl, libproxy, gtk3, SDL3 i686); the recipe failed on
+  new machines too. A new image cures it, since each build aligns the
+  image with what Fedora holds that day; nothing started one. Now every six
+  hours Lucciola checks the gaming, developer and phone layers against the
+  published image: when one no longer installs, a new image is built,
+  which lands on your machine with the next update. If two new images do
+  not fix it, no more are built on their own and the maintainer gets a
+  notification. Until the new image is out, `rpm-ostree upgrade` on a
+  machine with the layer can still fail for a few hours.
+
 ### Fixed (2026-12-07, native RetroArch)
 - **Native RetroArch gets its menu icons, controller profiles and cores.**
   With the native gaming layer (`ujust lucciola-gaming-native`) RetroArch

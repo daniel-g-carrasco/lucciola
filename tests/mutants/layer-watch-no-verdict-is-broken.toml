@@ -1,0 +1,7 @@
+# rc 2 is no verdict (repositories unreachable): it must not start a build
+# nor count toward the notification.
+name = "layer-watch-no-verdict-is-broken"
+file = ".github/scripts/layer-watch.sh"
+old = '''      1) fails=$(( fails + 1 )); looks+=F;'''
+new = '''      1|2) fails=$(( fails + 1 )); looks+=F;'''
+must_fail = "bash tests/layer-watch.test.sh"

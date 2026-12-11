@@ -1,0 +1,7 @@
+# build.yml cancels a run in progress: a dispatch while a build is queued
+# or running would kill the build that may be the cure.
+name = "layer-watch-dispatch-while-busy"
+file = ".github/scripts/layer-watch.sh"
+old = '''  elif [[ "$busy" != 0 ]]; then'''
+new = '''  elif false; then'''
+must_fail = "bash tests/layer-watch.test.sh"

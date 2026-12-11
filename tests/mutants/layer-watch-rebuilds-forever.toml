@@ -1,0 +1,8 @@
+# The bound on the loop: after MAX_TRIES builds since the image, no build
+# but the ntfy message. Without it a layer Fedora broke for good would
+# start a build every six hours, unnoticed.
+name = "layer-watch-rebuilds-forever"
+file = ".github/scripts/layer-watch.sh"
+old = '''  elif (( tries >= max )); then'''
+new = '''  elif false; then'''
+must_fail = "bash tests/layer-watch.test.sh"

@@ -652,9 +652,16 @@ log "Base now ships: steam-devices + the gstreamer bad/ugly codecs (negativo17)"
 #
 # This makes the layer resolvable against the image as built. It still
 # downloads its chain when someone runs the recipe, against whatever the
-# repositories hold that day: on a branched release a build pushed after
-# the image can replace the version the image needs, until the next image.
-# CI checks the full layer twice: build.yml right after the build
+# repositories hold that day: a build pushed after the image can replace
+# the version the image needs, until the next image. On 2026-12-10 Fedora
+# replaced libcurl-8.21.0-12 with -13, the -12 i686 build left the
+# repositories (a stable release keeps the newest build in updates,
+# updates-archive keeps no i686) and no machine with the layer could
+# update. A rebuild cures it: the plan above then upgrades libcurl to -13
+# (verified on 2026-12-11 on that image). base-watch.yml checks the layers
+# against :stable every six hours and starts that build when one stops
+# resolving (.github/scripts/layer-watch.sh). CI checks the full layer
+# twice: build.yml right after the build
 # (.github/scripts/gaming-native-resolve.sh, every installed package locked
 # at its version) and smoke-boot with rpm-ostree on the booted image; a
 # failure of either stops the image.
