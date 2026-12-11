@@ -101,6 +101,17 @@
       ],
     },
     {
+      // The Fedora containers of lint.yml and mutation.yml run the checks
+      // that need the image's own tools (flatpak 1.16 preinstall, the
+      // Fedora-only mutant): they must be the Fedora the image is built on.
+      // A new Fedora release moves them when the base moves, by hand in the
+      // same PR (2026-12-11: #127 proposed fedora:46 under a Fedora 45 image).
+      matchDepNames: [
+        'registry.fedoraproject.org/fedora',
+      ],
+      allowedVersions: '45',
+    },
+    {
       // PRs that wait for a human (major updates, chunkah) rebase only on a
       // conflict. A manual PR can be brought up to date with the rebase checkbox.
       matchUpdateTypes: [
