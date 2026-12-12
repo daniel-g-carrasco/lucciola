@@ -1,0 +1,8 @@
+# A core libretro has no description for (the user's own build) must not
+# make the hourly timer download info.zip again for ever: what the archive
+# did not have is remembered until the next refresh.
+name = "retroarch-data-asks-every-hour"
+file = "lucciola/system_files/usr/libexec/lucciola/retroarch-data"
+old = '''lacking(cfg, path) - names(stamp, "info.absent")'''
+new = '''lacking(cfg, path)'''
+must_fail = "bash tests/retroarch-data.test.sh"

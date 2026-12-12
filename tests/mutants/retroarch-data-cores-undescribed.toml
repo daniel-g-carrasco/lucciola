@@ -1,0 +1,8 @@
+# The defect of 2026-12-13: a cores folder that already had the user's .info
+# files counted as filled, and the system's cores linked beside them stayed
+# without a description (bare file names in "Load Core").
+name = "retroarch-data-cores-undescribed"
+file = "lucciola/system_files/usr/libexec/lucciola/retroarch-data"
+old = '''            if lacking(cfg, path) - names(stamp, "info.absent"):'''
+new = '''            if False:'''
+must_fail = "bash tests/retroarch-data.test.sh"

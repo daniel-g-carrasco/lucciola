@@ -1,0 +1,8 @@
+# RetroArch does not read the .info of a core it already has in
+# core_info.cache: without its marker beside the cache the descriptions
+# Lucciola lays would not show until the user rebuilt the cache by hand.
+name = "retroarch-data-stale-core-cache"
+file = "lucciola/system_files/usr/libexec/lucciola/retroarch-data"
+old = '''    if laid and os.path.isfile(os.path.join(path, CACHE)):'''
+new = '''    if False:'''
+must_fail = "bash tests/retroarch-data.test.sh"

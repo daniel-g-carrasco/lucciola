@@ -33,6 +33,21 @@ What belongs to the user stays theirs:
   - A folder that already has the piece's files, and that Lucciola did not
     fill, is the user's (the Online Updater, a copy of their own): left alone.
   - A core of the user's own beside the links is never replaced.
+  - The core information is the exception to "left alone", because its
+    folder is by default the cores' one, where Lucciola links the system's
+    cores: a user who downloaded cores has their .info files there and none
+    for the linked ones, which "Load Core" then lists as bare file names
+    (seen on 2026-12-13). So in a folder of the user's, each core of the
+    cores folder that has no .info gets its own from info.zip, and nothing
+    else: a file that is there is never written, and the stamp names the
+    files Lucciola laid (info.ours), the only ones a refresh renews. What
+    libretro has no description for is remembered too (info.absent), so
+    the archive is not asked for again every hour.
+  - RetroArch copies a core it has in core_info.cache from there and does
+    not read its .info again (1.22.2, core_info.c, core_info_list_new):
+    after laying descriptions Lucciola leaves RetroArch's own marker,
+    core_info.refresh, which makes its next start read every .info, write
+    the cache anew and remove the marker. info.zip carries the same marker.
 Lucciola's pieces are downloaded again when RetroArch's version changes, or
 on `refresh`, over what is there, as the Online Updater does.
 
@@ -76,6 +91,10 @@ PIECES = {
     "assets": ("assets.zip", "assets_directory", "assets", ""),
 }
 CORES_KEY, CORES_DEFAULT = "libretro_directory", "cores"
+CORE_SUFFIX = "_libretro.so"
+# The piece whose folder is by default the cores' one, and RetroArch's cache
+# of it with the marker that makes RetroArch rebuild it.
+INFO, CACHE, CACHE_REFRESH = "info", "core_info.cache", "core_info.refresh"
 
 # Limits per archive. On 2026-12-07 the largest download was assets.zip,
 # 75 MB, and the largest unpacked database-rdb.zip, 172 MB in 151 files;
@@ -169,6 +188,27 @@ def has_files(path, suffix):
     return False
 
 
+def core_infos(cfg):
+    """The .info RetroArch looks for, one for each core in its cores folder
+    (when it is the default one). A name that would break a line of the
+    stamp is no core of libretro's."""
+    path = folder(cfg, CORES_KEY, CORES_DEFAULT)
+    if path is None or not os.path.isdir(path):
+        return set()
+    return {f[:-len(".so")] + ".info" for f in os.listdir(path)
+            if f.endswith(CORE_SUFFIX) and "\n" not in f and "\r" not in f}
+
+
+def lacking(cfg, path):
+    """The cores without a description in PATH, the info folder."""
+    return {n for n in core_infos(cfg) if not os.path.lexists(os.path.join(path, n))}
+
+
+def names(stamp, key):
+    """A list of file names in the stamp ("/" cannot be in one)."""
+    return {n for n in stamp.get(key, "").split("/") if n}
+
+
 def read_stamp():
     stamp = {}
     try:
@@ -194,7 +234,10 @@ def write_stamp(stamp):
 
 def plan(cfg, stamp, version, force=False):
     """[(piece, folder, state)]: state is ours, missing, stale (ours, for
-    another RetroArch), user (filled by someone else) or moved (key changed)."""
+    another RetroArch), user (filled by someone else) or moved (key changed);
+    for info also incomplete (a core there has no description, and libretro
+    was not asked about it yet) and shared (the user's, with Lucciola's
+    descriptions beside theirs)."""
     out = []
     for piece, (_, key, default, suffix) in PIECES.items():
         path = folder(cfg, key, default)
@@ -210,6 +253,11 @@ def plan(cfg, stamp, version, force=False):
             state = "stale"
         else:
             state = "ours"
+        if piece == INFO and state in ("user", "ours"):
+            if lacking(cfg, path) - names(stamp, "info.absent"):
+                state = "incomplete"
+            elif "info.ours" in stamp:
+                state = "shared"
         out.append((piece, path, state))
     return out
 
@@ -243,6 +291,11 @@ def member_parts(info):
     return parts
 
 
+def create(path):
+    """A new file at PATH, never through a link nor over what is there."""
+    return os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+
+
 def unpack(archive, dest):
     """Unpack ARCHIVE into the new, empty folder DEST, every member checked
     before anything is written."""
@@ -263,7 +316,7 @@ def unpack(archive, dest):
                 os.makedirs(target, exist_ok=True)
                 continue
             os.makedirs(os.path.dirname(target), exist_ok=True)
-            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+            fd = create(target)
             # ZipExtFile stops at the declared size, which the cap counted.
             with os.fdopen(fd, "wb") as out, zf.open(m) as src:
                 shutil.copyfileobj(src, out, 1 << 20)
@@ -289,7 +342,28 @@ def place(tree, path):
             os.replace(os.path.join(root, f), target)
 
 
-def fetch(piece, path):
+def lay(tree, path, wanted, renew):
+    """From the unpacked TREE into PATH, a folder shared with the user, only
+    the files named in WANTED: one that is not there is laid, one named in
+    RENEW (Lucciola laid it) is replaced, any other is the user's and stays
+    as it is. Returns the names laid."""
+    laid = set()
+    for name in wanted:
+        src, target = os.path.join(tree, name), os.path.join(path, name)
+        if not os.path.isfile(src):
+            continue
+        try:
+            # A hard link is refused over anything that is there, in one step.
+            (os.replace if name in renew else os.link)(src, target)
+        except (FileExistsError, IsADirectoryError):
+            continue
+        laid.add(name)
+    return laid
+
+
+def fetch(piece, path, wanted=None, renew=()):
+    """Download PIECE and put it into PATH: all of it (place), or with WANTED
+    only the files so named (lay), whose names are returned."""
     archive_name = PIECES[piece][0]
     work = tempfile.mkdtemp(prefix=TMP_PREFIX, dir=CONFIG)
     try:
@@ -299,9 +373,33 @@ def fetch(piece, path):
         os.mkdir(tree)
         unpack(archive, tree)
         os.unlink(archive)
-        place(tree, path)
+        if wanted is None:
+            return place(tree, path)
+        return lay(tree, path, wanted, renew)
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def fetch_info(cfg, stamp, path, state):
+    """The descriptions of the cores. Into a folder that is Lucciola's (it
+    was empty) the whole archive, as for any piece; into one the user filled
+    only what the cores there lack, plus on a refresh the files Lucciola
+    laid there before."""
+    ours = names(stamp, "info.ours")
+    if state != "missing" and ("info.ours" in stamp or f"piece.{INFO}" not in stamp):
+        laid = fetch(INFO, path, core_infos(cfg), ours if state == "stale" else ())
+        stamp["info.ours"] = "/".join(sorted(ours | laid))
+    else:
+        fetch(INFO, path)
+        stamp.pop("info.ours", None)
+        laid = True
+    stamp["info.absent"] = "/".join(sorted(lacking(cfg, path)))
+    if laid and os.path.isfile(os.path.join(path, CACHE)):
+        try:
+            with os.fdopen(create(os.path.join(path, CACHE_REFRESH)), "wb") as marker:
+                marker.write(b"\0")  # as RetroArch writes it
+        except FileExistsError:
+            pass
 
 
 def link_cores(cfg):
@@ -314,7 +412,7 @@ def link_cores(cfg):
     os.makedirs(path, exist_ok=True)
     seen = 0
     for name in sorted(os.listdir(CORES)):
-        if not name.endswith("_libretro.so"):
+        if not name.endswith(CORE_SUFFIX):
             continue
         link = os.path.join(path, name)
         src = os.path.join(CORES, name)
@@ -365,19 +463,22 @@ def sync(timer=False, force=False):
         cfg = read_cfg()
         stamp = read_stamp()
         failed = []
+        cores = link_cores(cfg)  # first: a core linked now is described now
         for piece, path, state in plan(cfg, stamp, version, force):
-            if state not in ("missing", "stale"):
+            if state not in ("missing", "stale", "incomplete"):
                 continue
             say(f"{piece}: downloading into {path}")
             try:
-                fetch(piece, path)
+                if piece == INFO:
+                    fetch_info(cfg, stamp, path, state)
+                else:
+                    fetch(piece, path)
             except (OSError, EOFError, zipfile.BadZipFile, Refused) as exc:
                 # BadZipFile: a member that fails its CRC while unpacking.
                 say(f"{piece}: {exc}")
                 failed.append(piece)
                 continue
             stamp[f"piece.{piece}"] = version
-        cores = link_cores(cfg)
         stamp["retroarch"] = version
         if failed:
             notify_failure(stamp, timer)
@@ -399,9 +500,15 @@ def status():
     say(f"RetroArch {version} (native)")
     cfg = read_cfg()
     words = {"ours": "downloaded by Lucciola", "missing": "missing", "stale": "Lucciola's, for another RetroArch",
-             "user": "filled by you or RetroArch, left alone", "moved": "moved in retroarch.cfg, left alone"}
-    for piece, path, state in plan(cfg, read_stamp(), version):
+             "user": "filled by you or RetroArch, left alone", "moved": "moved in retroarch.cfg, left alone",
+             "incomplete": "a core there has no description yet",
+             "shared": "yours, with the descriptions Lucciola added for the cores that had none"}
+    stamp = read_stamp()
+    for piece, path, state in plan(cfg, stamp, version):
         say(f"{piece}: {words[state]} ({path})")
+        absent = lacking(cfg, path) & names(stamp, "info.absent") if piece == INFO and state != "moved" else ()
+        if absent:
+            say(f"{piece}: libretro has no description for {', '.join(sorted(absent))}")
     path = folder(cfg, CORES_KEY, CORES_DEFAULT)
     if path is None:
         say(f"cores: {CORES_KEY} moved in retroarch.cfg, the system's cores are not linked")

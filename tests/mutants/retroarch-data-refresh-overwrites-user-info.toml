@@ -1,0 +1,8 @@
+# A refresh (a RetroArch update, or `refresh`) in a cores folder shared with
+# the user renews the files the stamp names as Lucciola's, never the whole
+# archive over the user's own descriptions.
+name = "retroarch-data-refresh-overwrites-user-info"
+file = "lucciola/system_files/usr/libexec/lucciola/retroarch-data"
+old = '''    if state != "missing" and ("info.ours" in stamp or'''
+new = '''    if state == "incomplete" and ("info.ours" in stamp or'''
+must_fail = "bash tests/retroarch-data.test.sh"

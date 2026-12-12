@@ -6,7 +6,10 @@
 # run downloads nothing; a RetroArch update refreshes Lucciola's pieces over
 # what is there; a folder the user moved in retroarch.cfg, or filled, is
 # left alone, and so is a core of their own; the system's cores are linked
-# and the links of a core that left go; curl is asked for HTTPS and TLS 1.2
+# and the links of a core that left go; in a cores folder the user filled
+# each core without a description gets its own and nothing else is written,
+# RetroArch's cache is marked for a rebuild, a refresh renews Lucciola's
+# files only, and what libretro does not have is not asked again; curl is asked for HTTPS and TLS 1.2
 # only; archives too big, too big unpacked, with a path out of the folder,
 # an absolute path or a link are refused; without a network it fails, one
 # notification after three timer runs, and recovers; never as root.
@@ -84,7 +87,7 @@ run() {  # run <args...>; RC, output in $T/out
   RC=0
   env -i PATH="$T/bin:/usr/bin:/bin" HOME="$H" FAKE_LOG="$T/log" FAKE_SRV="$T/srv" FAKE_OFFLINE="$T/offline" \
     FAKE_RPM="${RPM_ANSWER:-RetroArch 1.22.2-3.fc45}" \
-    RETROARCH_DATA_BIN="$T/usr/bin/retroarch" RETROARCH_DATA_CORES="$T/cores" \
+    RETROARCH_DATA_BIN="$T/usr/bin/retroarch" RETROARCH_DATA_CORES="${SYSCORES:-$T/cores}" \
     RETROARCH_DATA_URL="https://fake/assets/frontend" RETROARCH_DATA_NOTIFY="$T/bin/notify" \
     ${MAXDL:+RETROARCH_DATA_MAX_DOWNLOAD=$MAXDL} ${MAXUN:+RETROARCH_DATA_MAX_UNPACKED=$MAXUN} \
     python3 "$RD" "$@" > "$T/out" 2>&1 || RC=$?
@@ -122,6 +125,7 @@ check "the system's cores are linked into the cores folder, not the .libretro fi
 check "retroarch.cfg is not written" bash -c "grep -qx 'config_save_on_exit = \"true\"' '$(RA)/retroarch.cfg' && [ \"\$(wc -l < '$(RA)/retroarch.cfg')\" = 6 ]"
 check "curl: HTTPS only, TLS 1.2 or newer, no redirect to HTTP, a size cap" bash -c "grep -q -- '--proto =https --tlsv1.2' '$T/log' && grep -q -- '--proto-redir =https' '$T/log' && grep -q -- '--max-filesize 268435456' '$T/log' && [ \"\$(grep -c -- '--proto =https --tlsv1.2' '$T/log')\" = 4 ]"
 check "no temporary folder left behind" bash -c "! ls -d '$(RA)'/.lucciola-download-* 2>/dev/null"
+check "no cache of RetroArch's there: no marker for it" bash -c "[ ! -e '$(RA)/cores/core_info.refresh' ]"
 check "the stamp names each piece and the RetroArch it was for" bash -c "grep -qx 'piece.assets=1.22.2-3.fc45' '$H/.local/state/lucciola/retroarch-data' && grep -qx 'piece.info=1.22.2-3.fc45' '$H/.local/state/lucciola/retroarch-data'"
 : > "$T/log"; run sync --timer
 check "second run: nothing downloaded (rc $RC)" bash -c "[ $RC = 0 ] && [ ! -s '$T/log' ]"
@@ -168,6 +172,65 @@ check "assets filled by someone else: not downloaded, not touched" bash -c "[ $R
 : > "$T/log"; RPM_ANSWER="RetroArch 1.22.3-1.fc45" run sync --timer
 check "...and not after a RetroArch update either" bash -c "! grep -q 'assets.zip' '$T/log' && grep -qx theirs '$(RA)/assets/COPYING'"
 
+# The cores folder of a user who downloaded cores with RetroArch before
+# Lucciola linked the system's (2026-12-13): their .so and .info and
+# RetroArch's cache are there, the five linked cores had no description and
+# "Load Core" listed them as bare file names.
+SYSCORES="$T/cores5"; mkdir "$SYSCORES"
+SYS="desmume2015 gw handy nestopia pcsx_rearmed"; OWN="gambatte mesen snes9x stella picodrive"
+for c in $SYS gambatte; do echo so > "$SYSCORES/${c}_libretro.so"; done
+info_server() {  # info_server <text>: info.zip with TEXT-NAME for the system's cores, two of the user's and one nobody has
+  # shellcheck disable=SC2046  # one entry per word: the names have no spaces
+  mkzip "$T/srv/info.zip" $(for c in $SYS gambatte stella mgba; do echo "${c}_libretro.info=$1-$c"; done)
+}
+info_downloads() { grep -c 'info\.zip' "$T/log" || true; }
+# Nothing that was in the cores folder changed: the only differences are new files.
+untouched() { [ -z "$(diff -r --no-dereference "$T/before" "$(RA)/cores" | grep -v "^Only in $(RA)/cores: ")" ]; }
+newhome cores; ra_cfg; good_server; info_server libretro
+for c in $OWN; do echo own > "$(RA)/cores/${c}_libretro.so"; echo "theirs-$c" > "$(RA)/cores/${c}_libretro.info"; done
+ln -sf "$T/nowhere/stella.info" "$(RA)/cores/stella_libretro.info"  # a link of theirs, dangling
+echo cache > "$(RA)/cores/core_info.cache"
+for c in $SYS; do ln -s "$SYSCORES/${c}_libretro.so" "$(RA)/cores/${c}_libretro.so"; done  # as Lucciola linked them, bare
+mkdir -p "$(RA)/database/rdb" "$H/.local/state/lucciola"  # the other pieces: assets theirs, two Lucciola's
+echo theirs > "$(RA)/assets/COPYING"; echo pad > "$(RA)/autoconfig/Pad.cfg"; echo rdb > "$(RA)/database/rdb/a.rdb"
+printf 'piece.autoconfig=1.22.2-3.fc45\npiece.database-rdb=1.22.2-3.fc45\nretroarch=1.22.2-3.fc45\n' > "$H/.local/state/lucciola/retroarch-data"
+cp -a "$(RA)/cores" "$T/before"
+run status
+check "status: a core without a description is named as such" grep -q 'info: a core there has no description yet' "$T/out"
+: > "$T/log"; run sync --timer
+check "a folder with the user's cores: info.zip alone is downloaded, once (rc $RC)" bash -c "[ $RC = 0 ] && [ \"\$(grep -c '^curl ' '$T/log')\" = 1 ] && grep -q 'info\.zip' '$T/log'"
+check "each of the five linked cores gets its description" bash -c "for c in $SYS; do [ -L '$(RA)/cores/'\${c}_libretro.so ] && grep -qx libretro-\$c '$(RA)/cores/'\${c}_libretro.info || exit 1; done"
+check "the user's cores, their .info (one a dangling link) and RetroArch's cache are as they were" untouched
+check "nothing is written through the user's dangling link" bash -c "[ ! -e '$T/nowhere' ]"
+check "only the descriptions of the cores there are laid, not the rest of the archive" bash -c "[ ! -e '$(RA)/cores/mgba_libretro.info' ] && [ \"\$(ls '$(RA)/cores' | grep -c '\.info\$')\" = 10 ]"
+check "RetroArch's cache is marked for a rebuild, as RetroArch marks it" bash -c "[ \"\$(stat -c %s '$(RA)/cores/core_info.refresh')\" = 1 ]"
+check "the stamp names the files Lucciola laid" grep -qx 'info.ours=desmume2015_libretro.info/gw_libretro.info/handy_libretro.info/nestopia_libretro.info/pcsx_rearmed_libretro.info' "$H/.local/state/lucciola/retroarch-data"
+run status
+check "status: the folder is the user's, with Lucciola's descriptions" grep -q 'info: yours, with the descriptions Lucciola added' "$T/out"
+: > "$T/log"; run sync --timer
+check "second run in the shared folder: nothing downloaded (rc $RC)" bash -c "[ $RC = 0 ] && [ ! -s '$T/log' ]"
+# A RetroArch update, then refresh: Lucciola's five files again, the user's never.
+rm "$(RA)/cores/core_info.refresh"; info_server newer
+: > "$T/log"; RPM_ANSWER="RetroArch 1.22.3-1.fc45" run sync --timer
+check "after a RetroArch update Lucciola's descriptions are renewed" bash -c "[ $RC = 0 ] && [ \"\$(grep -c 'info\.zip' '$T/log')\" = 1 ] && for c in $SYS; do grep -qx newer-\$c '$(RA)/cores/'\${c}_libretro.info || exit 1; done"
+check "...the user's own stay as they were, the one libretro has too" bash -c "for c in gambatte mesen snes9x picodrive; do grep -qx theirs-\$c '$(RA)/cores/'\${c}_libretro.info || exit 1; done; [ \"\$(readlink '$(RA)/cores/stella_libretro.info')\" = '$T/nowhere/stella.info' ] && grep -qx cache '$(RA)/cores/core_info.cache' && [ ! -e '$(RA)/cores/mgba_libretro.info' ]"
+info_server newest
+: > "$T/log"; RPM_ANSWER="RetroArch 1.22.3-1.fc45" run refresh
+check "refresh renews Lucciola's descriptions and none of the user's" bash -c "[ $RC = 0 ] && grep -qx newest-gw '$(RA)/cores/gw_libretro.info' && grep -qx theirs-gambatte '$(RA)/cores/gambatte_libretro.info' && [ ! -e '$T/nowhere' ] && [ \"\$(ls '$(RA)/cores' | grep -c '\.info\$')\" = 10 ]"
+# A package adds a core to the system later: linked and described in the same run.
+echo so > "$SYSCORES/mgba_libretro.so"
+: > "$T/log"; RPM_ANSWER="RetroArch 1.22.3-1.fc45" run sync --timer
+check "a core the system gains later is linked and described in one run" bash -c "[ $RC = 0 ] && [ -L '$(RA)/cores/mgba_libretro.so' ] && grep -qx newest-mgba '$(RA)/cores/mgba_libretro.info' && [ \"\$(grep -c 'info\.zip' '$T/log')\" = 1 ] && grep -q '^info.ours=.*/mgba_libretro.info/' '$H/.local/state/lucciola/retroarch-data'"
+# Cores libretro has no description for, one with a name no core of libretro's has.
+echo own > "$(RA)/cores/homebrew_libretro.so"; echo own > "$(RA)/cores/"$'odd\nname_libretro.so'; echo own > "$(RA)/cores/"$'odd\rname_libretro.so'
+: > "$T/log"; RPM_ANSWER="RetroArch 1.22.3-1.fc45" run sync --timer
+check "a core libretro does not describe: asked once, remembered" bash -c "[ $RC = 0 ] && [ \"\$(grep -c 'info\.zip' '$T/log')\" = 1 ] && grep -qx 'info.absent=homebrew_libretro.info' '$H/.local/state/lucciola/retroarch-data'"
+: > "$T/log"; RPM_ANSWER="RetroArch 1.22.3-1.fc45" run sync --timer
+check "...and not asked again every hour (rc $RC)" bash -c "[ $RC = 0 ] && [ ! -s '$T/log' ]"
+RPM_ANSWER="RetroArch 1.22.3-1.fc45" run status
+check "status names the core libretro does not describe" grep -q 'info: libretro has no description for homebrew_libretro.info' "$T/out"
+unset SYSCORES
+
 # No network: fails, one notification after three timer runs, then recovers.
 newhome offline; ra_cfg; touch "$T/offline"
 run sync --timer
@@ -177,7 +240,9 @@ run sync --timer
 check "two failed runs: no notification yet" bash -c "! grep -q '^notify' '$T/log'"
 run sync --timer; run sync --timer
 check "after three failed runs: one notification, without buttons" bash -c "[ \"\$(grep -c '^notify' '$T/log')\" = 1 ] && grep -q 'ujust lucciola-retroarch-data' '$T/log'"
+echo cache > "$(RA)/cores/core_info.cache"  # RetroArch was started meanwhile: it cached the cores without a description
 rm -f "$T/offline"; : > "$T/log"; run sync --timer
+check "...and RetroArch's cache of the cores is marked for a rebuild, not touched" bash -c "[ \"\$(stat -c %s '$(RA)/cores/core_info.refresh')\" = 1 ] && grep -qx cache '$(RA)/cores/core_info.cache'"
 check "back online: everything arrives, the failure count is reset" bash -c "[ $RC = 0 ] && [ -f '$(RA)/assets/COPYING' ] && ! grep -q '^failures=' '$H/.local/state/lucciola/retroarch-data'"
 
 # Hostile or oversized archives: refused, nothing outside the folder.

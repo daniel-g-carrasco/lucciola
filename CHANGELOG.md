@@ -7,6 +7,22 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Fixed (2026-12-13, native RetroArch)
+- **The cores installed with RetroArch show their names when you had
+  already downloaded cores yourself.** If your `~/.config/retroarch/cores`
+  already held cores with their descriptions (downloaded from RetroArch's
+  menu, or copied there), Lucciola took the folder as complete: the cores
+  it adds from the system appeared in *Load Core* as bare file names
+  (`nestopia_libretro.so`), without a system name or the file types they
+  open. Now, within an hour, each core in that folder that has no
+  description gets its own from libretro. Your cores, their descriptions
+  and everything else in the folder stay as they are, and nothing is
+  downloaded again once the descriptions are there. `ujust
+  lucciola-retroarch-data refresh` and RetroArch updates renew only the
+  descriptions Lucciola added. The names appear the next time RetroArch
+  starts. `ujust lucciola-retroarch-data` says so: *yours, with the
+  descriptions Lucciola added for the cores that had none*.
+
 ### Fixed (2026-12-13, night light on a calibrated screen)
 - **The night light works on a screen whose calibration Umbriel applies.**
   Since 1.0.0 Umbriel applies a calibrated screen's curves itself, but

@@ -1,0 +1,8 @@
+# In a cores folder the user filled, a description that is already there is
+# theirs (RetroArch's updater laid it, or they did): Lucciola lays only the
+# missing ones, with a hard link, which is refused over an existing file.
+name = "retroarch-data-overwrites-user-info"
+file = "lucciola/system_files/usr/libexec/lucciola/retroarch-data"
+old = '''            (os.replace if name in renew else os.link)(src, target)'''
+new = '''            os.replace(src, target)'''
+must_fail = "bash tests/retroarch-data.test.sh"
