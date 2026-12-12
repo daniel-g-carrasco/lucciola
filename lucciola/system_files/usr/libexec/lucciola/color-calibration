@@ -13,6 +13,17 @@ a color_profile is set for the screen; otherwise it stays with
 colour-managed applications (darktable, GIMP), which can be pointed at the
 same profile.
 
+Since 1.0.0 Umbriel also applies the calibration curves of that profile
+when it maps the screen (sdr_gamut = "srgb"; `umbriel color` says "vcgt
+staged"). This helper asks Umbriel every few seconds, and when screens come
+and go, which screens those are, and loads no curves of its own there, so a
+screen is never corrected twice; when Umbriel stops applying them (the
+profile taken out of its configuration), the helper loads its own again. It
+still holds the gamma ramp of such a screen, flat, so the night light leaves
+it alone as it leaves the others, and switched off (--toggle) the ramp is
+the inverse of Umbriel's curves, which undoes them and leaves the profile's
+colour conversion on.
+
 Profiles come from ~/.local/share/icc, where GNOME Settings keeps them. Each
 screen gets the newest profile with calibration curves whose device or
 profile description, or file name, mentions the screen's model. To choose
@@ -23,7 +34,8 @@ another profile for a screen, or none, add a line to
     NE135A1M-NY1 = none
 
 The left side is looked up (ignoring case) in the screen's connector, make,
-model and description.
+model and description. "none" also leaves alone a screen whose curves
+Umbriel applies.
 
 Gamma ramps belong to one client per screen: while this runs, Noctalia's
 night light cannot change the screen, and the other way round (whoever
@@ -36,8 +48,11 @@ screens being plugged and unplugged.
   color-calibration --list   show which profile each screen gets, then exit
 """
 import array
+import bisect
 import fcntl
 import glob
+import itertools
+import json
 import os
 import selectors
 import signal
@@ -45,12 +60,15 @@ import socket
 import struct
 import subprocess
 import sys
+import time
 
 ICC_DIR = os.path.join(
     os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "icc")
 OVERRIDES = os.path.join(
     os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
     "lucciola", "color-profiles")
+POLL_SECONDS = 2  # how often Umbriel is asked which curves it applies itself
+FLAT = [[0.0, 1.0]] * 3  # a ramp that changes nothing
 
 
 def log(msg):
@@ -171,18 +189,26 @@ def model_keys(output):
                   key=lambda r: (-len(r), r))
 
 
-def profile_for(output, profiles, overrides):
-    """The profile for an output, with the reason, or (None, reason)."""
+def override_for(output, overrides):
+    """What ~/.config/lucciola/color-profiles says for an output, or None."""
     identity = " ".join([output["name"], output["make"], output["model"],
                          output["description"]]).lower()
     for key, value in overrides:
         if key in identity:
-            if value.lower() == "none":
-                return None, f"none, as set in {OVERRIDES}"
-            profile = read_profile(os.path.expanduser(value))
-            if profile:
-                return profile, f"set in {OVERRIDES}"
-            return None, f"{value} (from {OVERRIDES}) has no calibration curves"
+            return value
+    return None
+
+
+def profile_for(output, profiles, overrides):
+    """The profile for an output, with the reason, or (None, reason)."""
+    value = override_for(output, overrides)
+    if value is not None:
+        if value.lower() == "none":
+            return None, f"none, as set in {OVERRIDES}"
+        profile = read_profile(os.path.expanduser(value))
+        if profile:
+            return profile, f"set in {OVERRIDES}"
+        return None, f"{value} (from {OVERRIDES}) has no calibration curves"
     keys = model_keys(output)
     if not keys:
         return None, "the screen reports no model to match"
@@ -192,6 +218,25 @@ def profile_for(output, profiles, overrides):
             return max(found, key=lambda p: (p["created"], p["path"])), "newest calibrated profile"
     label = output["model"] if usable_model(output["model"]) else output["description"]
     return None, f"no calibrated profile for {label} in {ICC_DIR}"
+
+
+def inverse(curve, size=1024):
+    """The curve that undoes `curve` (rising samples over 0..1), in `size`
+    samples: a value the curve never reaches goes to the nearest end."""
+    rising = list(itertools.accumulate(curve, max))
+    last = len(rising) - 1
+    out = []
+    for i in range(size):
+        y = i / (size - 1)
+        j = bisect.bisect_left(rising, y)  # rising[j - 1] < y <= rising[j]
+        if j == 0:
+            out.append(0.0)
+        elif j > last:
+            out.append(1.0)
+        else:
+            lo, hi = rising[j - 1], rising[j]
+            out.append((j - 1 + (y - lo) / (hi - lo)) / last)
+    return out
 
 
 def ramps(curves, size):
@@ -205,6 +250,46 @@ def ramps(curves, size):
             v = curve[j] + (curve[j + 1] - curve[j]) * (x - j)
             table.append(round(min(1.0, max(0.0, v)) * 65535))
     return table
+
+
+# ---------------------------------------------------------------- umbriel
+
+def umbriel_socket():
+    """Umbriel's IPC socket, found as the umbriel command finds it."""
+    path = os.environ.get("UMBRIEL_SOCKET")
+    if path:
+        return path
+    runtime, display = os.environ.get("XDG_RUNTIME_DIR"), os.environ.get("WAYLAND_DISPLAY")
+    return f"{runtime}/umbriel-{display}.sock" if runtime and display else None
+
+
+def umbriel_curves():
+    """{connector: ICC profile} for the screens whose calibration curves
+    Umbriel applies itself (`umbriel color`: vcgt_staged), or None when
+    Umbriel does not answer. One that does not report it (before 1.0.0)
+    applies none."""
+    path = umbriel_socket()
+    if not path:
+        return None
+    request = {"cmd": "color"}
+    if os.environ.get("UMBRIEL_LAUNCH_TOKEN"):
+        request["launch_token"] = os.environ["UMBRIEL_LAUNCH_TOKEN"]
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.settimeout(2)
+            sock.connect(path)
+            sock.sendall(json.dumps(request).encode() + b"\n")
+            reply = b""
+            while b"\n" not in reply and len(reply) < (16 << 20):
+                chunk = sock.recv(1 << 16)
+                if not chunk:
+                    break
+                reply += chunk
+        outputs = json.loads(reply.split(b"\n", 1)[0])["ok"]["outputs"]
+        return {o["name"]: o.get("color_profile_resolved") or "" for o in outputs
+                if o.get("vcgt_staged") is True}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
 
 
 # ---------------------------------------------------------------- wayland
@@ -296,6 +381,7 @@ class Calibrator:
         self.client = Client()
         self.manager = None
         self.outputs = {}   # registry name -> output state
+        self.umbriel = {}   # connector -> profile, for the curves Umbriel applies itself
         self.ready = False
         self.enabled = True  # --toggle flips it: calibrated or neutral ramps
         self.client.registry = self.client.new_id(self.on_registry)
@@ -315,7 +401,8 @@ class Calibrator:
 
     def add_output(self, name, version):
         out = {"name": "", "make": "", "model": "", "description": "", "version": version,
-               "done": False, "gamma": None, "profile": None, "size": 0}
+               "done": False, "gamma": None, "profile": None, "size": 0,
+               "source": None, "state": None}
         out["id"] = self.client.bind(name, "wl_output", version,
                                      lambda opcode, body: self.on_output(out, opcode, body))
         self.outputs[name] = out
@@ -340,44 +427,87 @@ class Calibrator:
         elif opcode == 2 and not out["done"]:
             out["done"] = True
             if self.ready:
+                self.refresh()  # a screen that comes may be one Umbriel calibrates
                 self.apply(out)
 
-    def apply(self, out):
+    def choose(self, out):
+        """Where the screen's curves come from: ("umbriel", profile, why) when
+        Umbriel applies them itself, ("own", profile, why) when this helper
+        loads them, or (None, None, why) to leave the screen alone."""
+        if (override_for(out, self.overrides) or "").lower() != "none" and out["name"] in self.umbriel:
+            path = self.umbriel[out["name"]]
+            profile = read_profile(path) if path else None
+            why = "curves applied by Umbriel, not loaded here as well"
+            if not profile:
+                why += f"; {path or 'its profile'} unreadable here, so --toggle leaves them on"
+            return "umbriel", profile, why
         profile, why = profile_for(out, self.profiles, self.overrides)
+        return ("own" if profile else None), profile, why
+
+    def apply(self, out):
+        """Bring a screen's gamma ramp in line with choose(); log only changes."""
+        source, profile, why = self.choose(out)
         label = out["name"] or out["model"]
         if self.listing:
             print(f"{label} ({out['make']} {out['model']}): "
                   + (f"{profile['path']}  [{why}]" if profile else why))
             return
-        if not profile:
+        state = (source, profile and profile["path"])
+        if state == out["state"]:
+            return
+        out["state"] = state
+        out["source"], out["profile"] = source, profile
+        if source is None:
+            self.drop_gamma(out)
             log(f"{label}: {why}")
             return
         if self.manager is None:
             log("this compositor offers no wlr-gamma-control; nothing to do")
             return
-        out["profile"] = profile
-        out["gamma"] = self.client.new_id(lambda opcode, body: self.on_gamma(out, opcode, body))
-        self.client.send(self.manager, 0, struct.pack("=II", out["gamma"], out["id"]))
-        log(f"{label}: {profile['desc']} ({os.path.basename(profile['path'])}, {why})")
+        log(f"{label}: {profile['desc']} ({os.path.basename(profile['path'])}, {why})"
+            if profile else f"{label}: {why}")
+        if out["gamma"] is None:
+            out["gamma"] = self.client.new_id(lambda opcode, body: self.on_gamma(out, opcode, body))
+            self.client.send(self.manager, 0, struct.pack("=II", out["gamma"], out["id"]))
+        elif out["size"]:
+            self.load(out)
+
+    def refresh(self):
+        """Ask Umbriel which curves it applies itself and follow a change; an
+        Umbriel that does not answer leaves things as they are."""
+        found = umbriel_curves()
+        if found is None or found == self.umbriel:
+            return
+        self.umbriel = found
+        for out in list(self.outputs.values()):
+            if out["done"]:
+                self.apply(out)
 
     def on_gamma(self, out, opcode, body):
         label = out["name"] or out["model"]
         if opcode == 0:  # gamma_size
             (out["size"],) = struct.unpack_from("=I", body)
             self.load(out)
-            log(f"{label}: calibration curves loaded ({out['size']} entries)"
-                + ("" if self.enabled else ", switched off for now"))
+            log(f"{label}: " + ("calibration curves loaded" if out["source"] == "own"
+                                else "gamma ramp held flat")
+                + f" ({out['size']} entries)" + ("" if self.enabled else ", switched off for now"))
         elif opcode == 1:  # failed
             log(f"{label}: the compositor refused the curves (night light active, "
                 "or the screen went away)")
             self.drop_gamma(out)
 
     def load(self, out):
-        """Send the calibrated ramps, or neutral ones while switched off."""
-        curves = out["profile"]["curves"] if self.enabled else [[0.0, 1.0]] * 3
+        """Send the screen's ramps. This helper's curves, flat while switched
+        off; where Umbriel applies the curves, flat, and while switched off
+        their inverse, which undoes them."""
+        curves = out["profile"]["curves"] if out["profile"] else None
+        if out["source"] == "own":
+            curves = curves if self.enabled else None
+        else:
+            curves = None if self.enabled or not curves else [inverse(c) for c in curves]
         fd = os.memfd_create("lucciola-gamma", os.MFD_CLOEXEC)
         try:
-            os.write(fd, ramps(curves, out["size"]).tobytes())
+            os.write(fd, ramps(curves or FLAT, out["size"]).tobytes())
             os.lseek(fd, 0, os.SEEK_SET)
             self.client.send(out["gamma"], 0, fd=fd)  # set_gamma
         finally:
@@ -394,24 +524,30 @@ class Calibrator:
             notify("Colour calibration", "No screen is calibrated right now.")
         elif self.enabled:
             notify("Colour calibration on", "\n".join(
-                f"{out['name']}: {out['profile']['desc']}" for out in calibrated))
+                f"{out['name']}: " + (out["profile"]["desc"] if out["profile"] else "Umbriel")
+                for out in calibrated))
         else:
-            notify("Colour calibration off", "Panel colours without correction.")
+            notify("Colour calibration off", "Screens without their calibration curves.")
 
     def drop_gamma(self, out):
-        """Destroy the gamma control once; later events for it are ignored."""
-        gamma, out["gamma"] = out["gamma"], None
+        """Destroy the gamma control once; later events for it are ignored, and
+        a new one waits for its own size before ramps are sent."""
+        gamma, out["gamma"], out["size"] = out["gamma"], None, 0
         if gamma:
             self.client.handlers.pop(gamma, None)
             self.client.send(gamma, 1)  # zwlr_gamma_control_v1.destroy
 
-    def run(self):
+    def begin(self):
         self.client.roundtrip()   # globals, outputs bound
         self.client.roundtrip()   # output details
         self.ready = True
+        self.umbriel = umbriel_curves() or {}
         for out in list(self.outputs.values()):
             if out["done"]:
                 self.apply(out)
+
+    def run(self):
+        self.begin()
         if self.listing:
             return
         # --toggle arrives as SIGUSR1; the wakeup socket turns it into an event
@@ -424,13 +560,19 @@ class Calibrator:
         events = selectors.DefaultSelector()
         events.register(self.client.sock, selectors.EVENT_READ)
         events.register(wake_r, selectors.EVENT_READ)
+        # Umbriel sends no event when a reload changes what it applies, so it
+        # is asked every POLL_SECONDS (one small request on its socket).
+        next_check = time.monotonic() + POLL_SECONDS
         while True:
-            for key, _ in events.select():
+            for key, _ in events.select(max(0.0, next_check - time.monotonic())):
                 if key.fileobj is wake_r:
                     if signal.SIGUSR1 in wake_r.recv(64):
                         self.toggle()
                 else:
                     self.client.dispatch()
+            if time.monotonic() >= next_check:
+                self.refresh()
+                next_check = time.monotonic() + POLL_SECONDS
 
 
 LOCK = None  # the running copy holds it until exit; it contains its PID

@@ -126,6 +126,15 @@
       rebaseWhen: 'conflicted',
     },
     {
+      // Umbriel and its portal are released together and built in one stage
+      // (the Containerfile's umbriel-rpm): one PR moves both.
+      matchDepNames: [
+        'noctalia-dev/umbriel',
+        'noctalia-dev/xdg-desktop-portal-umbriel',
+      ],
+      groupName: 'Umbriel',
+    },
+    {
       enabled: false,
       matchUpdateTypes: [
         'digest',
@@ -205,6 +214,27 @@
       managerFilePatterns: ['/build_files/70-phone-cam/install\\.sh$/'],
       matchStrings: ['SCRCPY_VERSION=(?<currentValue>\\d+\\.\\d+(\\.\\d+)?)'],
       depNameTemplate: 'Genymobile/scrcpy',
+      datasourceTemplate: 'github-releases',
+      extractVersionTemplate: '^v(?<version>.+)$',
+    },
+    {
+      // Umbriel, the Lucciola session's compositor, and its portal backend:
+      // release tags pinned in the Containerfile (UMBRIEL_VERSION,
+      // UMBRIEL_PORTAL_VERSION), each under a "# renovate: depName=" line
+      // that names its repository (2026-12-12, at 1.0.0). Proposed, never
+      // automerged: the Containerfile rule above holds the PR for a reviewer
+      // and labels it vm-test. Nothing re-hashes the archive (upstream
+      // publishes no signed checksums, review N2), so the PR's build stops at
+      // the sha256 check until the reviewer sets the sha256 of each tag that
+      // moved and goes through the rest of the list in the Containerfile's
+      // umbriel-rpm stage (patches, specs, configuration).
+      customType: 'regex',
+      managerFilePatterns: [
+        '/^Containerfile$/',
+      ],
+      matchStrings: [
+        '# renovate: depName=(?<depName>noctalia-dev/[a-z-]+)\\nARG UMBRIEL_(?:PORTAL_)?VERSION=(?<currentValue>\\d+\\.\\d+\\.\\d+)\\n',
+      ],
       datasourceTemplate: 'github-releases',
       extractVersionTemplate: '^v(?<version>.+)$',
     },

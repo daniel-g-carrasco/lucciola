@@ -27,7 +27,8 @@ unfocused = "#121212FF"
 # Lucciola defaults for Noctalia once per user, then starts it. bar-widths
 # keeps the bar at a fixed width on large monitors, following hot-plugs.
 # color-calibration loads the calibration curves of the screens' ICC
-# profiles (~/.local/share/icc), as GNOME does.
+# profiles (~/.local/share/icc), as GNOME does, except where Umbriel applies
+# those of a color_profile itself.
 autostart = ["/usr/libexec/lucciola/session-start", "/usr/libexec/lucciola/bar-widths",
              "/usr/libexec/lucciola/color-calibration"]
 # The welcome window explains the keys; Super+Shift+H shows the full list.
@@ -77,7 +78,8 @@ offset_y = 4
 
 
 # ---- Window rules --------------------------------------------------------------
-# Noctalia's settings window and the share picker: as Umbriel ships them.
+# Noctalia's settings window, the share picker and the global shortcuts
+# editor (umbriel global-shortcuts-configure): as Umbriel ships them.
 [[window_rule]]
 match.app_id = "^dev.noctalia.Noctalia$"
 default_floating = true
@@ -87,6 +89,11 @@ default_floating_size_px = { width = 1080, height = 900 }
 match.app_id = "^dev.noctalia.UmbrielSharePicker$"
 default_floating = true
 default_floating_size_px = { width = 800, height = 600 }
+
+[[window_rule]]
+match.app_id = "^dev.noctalia.UmbrielShortcuts$"
+default_floating = true
+default_floating_size_px = { width = 940, height = 640 }
 
 [[window_rule]]
 match.title = "^(Picture-in-Picture|Picture in picture)$"
@@ -188,28 +195,31 @@ blur = false
 "Mod+O" = { action = "overview-toggle", repeat = false }
 
 # Workspaces
+# Super+1 to 9 go to the workspace at that position on the screen under the
+# pointer (--index); a bare number names a workspace since Umbriel 1.0.0, and
+# Lucciola's screens have no named ones.
 # Move the whole workspace, retaining its name, layout, and windows.
 # "Mod+Ctrl+Page_Down" = "workspace-move-to-output-next"
 # "Mod+Ctrl+Page_Up" = "workspace-move-to-output-previous"
-# "Mod+Ctrl+W" = "workspace-move-to-output current WEB --output DP-1"
-"Mod+1" = "workspace-switch 1"
-"Mod+2" = "workspace-switch 2"
-"Mod+3" = "workspace-switch 3"
-"Mod+4" = "workspace-switch 4"
-"Mod+5" = "workspace-switch 5"
-"Mod+6" = "workspace-switch 6"
-"Mod+7" = "workspace-switch 7"
-"Mod+8" = "workspace-switch 8"
-"Mod+9" = "workspace-switch 9"
-"Mod+Shift+1" = "window-move-to-workspace 1"
-"Mod+Shift+2" = "window-move-to-workspace 2"
-"Mod+Shift+3" = "window-move-to-workspace 3"
-"Mod+Shift+4" = "window-move-to-workspace 4"
-"Mod+Shift+5" = "window-move-to-workspace 5"
-"Mod+Shift+6" = "window-move-to-workspace 6"
-"Mod+Shift+7" = "window-move-to-workspace 7"
-"Mod+Shift+8" = "window-move-to-workspace 8"
-"Mod+Shift+9" = "window-move-to-workspace 9"
+# "Mod+Ctrl+W" = "workspace-move-to-output current WEB"
+"Mod+1" = "workspace-switch --index 1"
+"Mod+2" = "workspace-switch --index 2"
+"Mod+3" = "workspace-switch --index 3"
+"Mod+4" = "workspace-switch --index 4"
+"Mod+5" = "workspace-switch --index 5"
+"Mod+6" = "workspace-switch --index 6"
+"Mod+7" = "workspace-switch --index 7"
+"Mod+8" = "workspace-switch --index 8"
+"Mod+9" = "workspace-switch --index 9"
+"Mod+Shift+1" = "window-move-to-workspace --index 1"
+"Mod+Shift+2" = "window-move-to-workspace --index 2"
+"Mod+Shift+3" = "window-move-to-workspace --index 3"
+"Mod+Shift+4" = "window-move-to-workspace --index 4"
+"Mod+Shift+5" = "window-move-to-workspace --index 5"
+"Mod+Shift+6" = "window-move-to-workspace --index 6"
+"Mod+Shift+7" = "window-move-to-workspace --index 7"
+"Mod+Shift+8" = "window-move-to-workspace --index 8"
+"Mod+Shift+9" = "window-move-to-workspace --index 9"
 
 # Scratchpad
 "Mod+Shift+Space" = { action = "window-move-to-scratchpad", repeat = false }

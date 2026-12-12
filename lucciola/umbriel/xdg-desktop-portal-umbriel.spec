@@ -1,16 +1,21 @@
 # xdg-desktop-portal-umbriel, packaged by Lucciola from a pinned upstream
-# commit: Umbriel's portal backend (ScreenCast, Screenshot, GlobalShortcuts,
-# InputCapture) and its share picker. Built next to Umbriel in the
-# Containerfile's umbriel-rpm stage; Lucciola's umbriel-portals.conf sends
-# those interfaces to it, and the rest to the GNOME and GTK backends.
+# release tag: Umbriel's portal backend (ScreenCast, Screenshot,
+# GlobalShortcuts, InputCapture), its share picker and, since 1.0.0, the
+# global shortcuts editor (umbriel global-shortcuts-configure). Built next to
+# Umbriel in the Containerfile's umbriel-rpm stage; the version comes from the
+# build (--define "portal_version X.Y.Z", UMBRIEL_PORTAL_VERSION in the
+# Containerfile), the tag's archive checked against its sha256 by
+# build-rpm.sh. Lucciola's umbriel-portals.conf sends those interfaces to it,
+# and the rest to the GNOME and GTK backends.
 
 Name:           xdg-desktop-portal-umbriel
-Version:        0.1.0
-Release:        0.1.git%{portal_short}%{?dist}
+Version:        %{portal_version}
+Release:        1%{?dist}
 Summary:        xdg-desktop-portal backend for the Umbriel compositor
 License:        MIT
 URL:            https://github.com/noctalia-dev/xdg-desktop-portal-umbriel
-Source0:        %{url}/archive/%{portal_commit}.tar.gz
+# Named after the package: Umbriel's tag archive is v<version>.tar.gz too.
+Source0:        %{url}/archive/refs/tags/v%{version}.tar.gz#/%{name}-%{version}.tar.gz
 
 BuildRequires:  gcc-c++
 BuildRequires:  meson
@@ -41,10 +46,11 @@ Requires:       umbriel
 
 %description
 The xdg-desktop-portal backend for Umbriel: screen sharing and screenshots
-through PipeWire, global shortcuts and input capture, with a share picker.
+through PipeWire, global shortcuts and input capture, with a share picker
+and a global shortcuts editor.
 
 %prep
-%autosetup -n xdg-desktop-portal-umbriel-%{portal_commit} -p1
+%autosetup -n xdg-desktop-portal-umbriel-%{version} -p1
 
 %build
 %meson -Dtests=false
@@ -57,6 +63,7 @@ through PipeWire, global shortcuts and input capture, with a share picker.
 %license LICENSE
 %{_libexecdir}/xdg-desktop-portal-umbriel
 %{_libexecdir}/umbriel-share-picker
+%{_bindir}/umbriel-global-shortcuts-editor
 %{_datadir}/xdg-desktop-portal/portals/umbriel.portal
 %{_datadir}/xdg-desktop-portal/umbriel-portals.conf
 %{_datadir}/xdg-desktop-portal-umbriel/
@@ -64,5 +71,9 @@ through PipeWire, global shortcuts and input capture, with a share picker.
 %{_userunitdir}/xdg-desktop-portal-umbriel.service
 
 %changelog
-* Sun Nov 22 2026 Daniel Grasso Carrasco <code@danielgrasso.com> - 0.1.0-0.1.git%{portal_short}
+* Sat Dec 12 2026 Daniel Grasso Carrasco <code@danielgrasso.com> - %{portal_version}-1
+- Upstream release 1.0.0 (tag v1.0.0, commit 605ae52), built from the tag;
+  it adds the global shortcuts editor.
+
+* Sun Nov 22 2026 Daniel Grasso Carrasco <code@danielgrasso.com> - 0.1.0-0.1
 - Built from a pinned upstream commit for the Lucciola image.

@@ -7,6 +7,45 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Changed (2026-12-12, Umbriel 1.0.0)
+- **Umbriel moves to its first release, 1.0.0**, from its commit of
+  2026-12-05 (5f8ec1b, 44 commits), and its portal to its own 1.0.0. The
+  packages are now `umbriel-1.0.0` and `xdg-desktop-portal-umbriel-1.0.0`
+  (`rpm -q umbriel`), and new Umbriel releases are proposed for review
+  automatically.
+- **New in Umbriel, off until you turn it on:** tiled windows resize by
+  dragging their borders or the gap between them, without holding Super:
+  put `tiled_edge_resize = true` under `[input]` in
+  `~/.config/umbriel/lucciola.toml`. `umbriel global-shortcuts-configure`
+  opens an editor, as a floating window, for the global shortcuts that
+  applications register; Umbriel asks you to confirm each change.
+- **Fixes you may notice:** borders and shadows hold still on screens with
+  fractional scaling (1.25, 1.5, 1.75); a column keeps its row heights when
+  a window leaves it or a drag is cancelled, and a resize keeps the opposite
+  edge in place; switching between screens is remembered in the workspace
+  history; floating windows shrink away when minimized. When an X11
+  application (Steam's controller mappings) asks to control the pointer and
+  keyboard, Enter allows it and Escape denies it; other keys no longer deny
+  it by accident.
+- **Super+1 to 9 and Super+Shift+1 to 9 work as before.** In Umbriel 1.0.0
+  a bare number names a workspace, so `workspace-switch 2` fails on
+  Lucciola's numbered workspaces; Lucciola's keys now say
+  `workspace-switch --index 2`. If you bound workspace keys yourself (in
+  `~/.config/umbriel/lucciola.toml` or a `config.toml` of your own), add
+  `--index` the same way: `umbriel config validate` does not catch it. A
+  `[[workspace]]` entry with both `name` and `output` is now refused; use
+  `home_output`.
+- **A screen's calibration is applied once, by Umbriel where it can.**
+  Umbriel 1.0.0 applies the calibration curves (vcgt) of a screen's ICC
+  profile itself when `color_profile` is set with `sdr_gamut = "srgb"`.
+  Lucciola's color-calibration now leaves those screens to it instead of
+  loading the same curves a second time, with nothing to set, and follows
+  within two seconds when such a profile is set or taken away or a screen
+  is plugged in. Super+Shift+C still compares on every screen (where Umbriel
+  applies the curves it undoes them, and the profile's colour conversion
+  stays on), and the night light still leaves a calibrated screen alone.
+  Lucciola's two colour patches carried over.
+
 ### Fixed (2026-12-11, native gaming layer)
 - **Machines with the native gaming layer keep updating when Fedora moves.**
   On 2026-12-10 Fedora replaced libcurl 8.21.0-12 with -13, the 32-bit
