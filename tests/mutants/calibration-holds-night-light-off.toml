@@ -1,0 +1,9 @@
+# Where Umbriel applies a screen's calibration curves, color-calibration
+# leaves the gamma ramp free while switched on, so Noctalia's night light can
+# warm that screen. If it kept holding the ramp, the night light would fail
+# there ("gamma control failed for an output").
+name = "calibration-holds-night-light-off"
+file = "lucciola/system_files/usr/libexec/lucciola/color-calibration"
+old = '''        if out["source"] == "umbriel" and (self.enabled or not out["profile"]):'''
+new = '''        if out["source"] == "umbriel" and not out["profile"]:'''
+must_fail = "bash tests/color-calibration.test.sh"

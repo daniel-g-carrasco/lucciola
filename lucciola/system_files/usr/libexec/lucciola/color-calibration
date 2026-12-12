@@ -19,10 +19,10 @@ staged"). This helper asks Umbriel every few seconds, and when screens come
 and go, which screens those are, and loads no curves of its own there, so a
 screen is never corrected twice; when Umbriel stops applying them (the
 profile taken out of its configuration), the helper loads its own again. It
-still holds the gamma ramp of such a screen, flat, so the night light leaves
-it alone as it leaves the others, and switched off (--toggle) the ramp is
-the inverse of Umbriel's curves, which undoes them and leaves the profile's
-colour conversion on.
+leaves the gamma ramp of such a screen free, so Noctalia's night light warms
+it on top of Umbriel's curves. Switched off (--toggle), the helper takes the
+ramp and loads the inverse of Umbriel's curves, which undoes them and leaves
+the profile's colour conversion on; switched on again, it lets go.
 
 Profiles come from ~/.local/share/icc, where GNOME Settings keeps them. Each
 screen gets the newest profile with calibration curves whose device or
@@ -38,9 +38,11 @@ model and description. "none" also leaves alone a screen whose curves
 Umbriel applies.
 
 Gamma ramps belong to one client per screen: while this runs, Noctalia's
-night light cannot change the screen, and the other way round (whoever
-comes first wins). The curves stay loaded while the helper runs; it follows
-screens being plugged and unplugged.
+night light cannot change a screen that gets this helper's own curves, and
+while the night light is on, --toggle cannot take the ramp of a screen
+Umbriel calibrates (whoever comes first wins; Noctalia asks again when the
+night light is switched off and on). The curves stay loaded while the
+helper runs; it follows screens being plugged and unplugged.
 
   color-calibration          load the curves and keep them loaded
   color-calibration --toggle switch the running copy between calibrated and
@@ -383,7 +385,7 @@ class Calibrator:
         self.outputs = {}   # registry name -> output state
         self.umbriel = {}   # connector -> profile, for the curves Umbriel applies itself
         self.ready = False
-        self.enabled = True  # --toggle flips it: calibrated or neutral ramps
+        self.enabled = True  # --toggle flips it: calibrated or uncalibrated
         self.client.registry = self.client.new_id(self.on_registry)
         self.client.send(1, 1, struct.pack("=I", self.client.registry))  # get_registry
 
@@ -466,7 +468,16 @@ class Calibrator:
             return
         log(f"{label}: {profile['desc']} ({os.path.basename(profile['path'])}, {why})"
             if profile else f"{label}: {why}")
-        if out["gamma"] is None:
+        self.hold(out)
+
+    def hold(self, out):
+        """Take the screen's gamma ramp where this helper has something to
+        load, and let go of it elsewhere: its own curves, or Umbriel's undone
+        while switched off. Where Umbriel applies the curves and the helper is
+        switched on, the ramp stays free for the night light."""
+        if out["source"] == "umbriel" and (self.enabled or not out["profile"]):
+            self.drop_gamma(out)
+        elif out["gamma"] is None:
             out["gamma"] = self.client.new_id(lambda opcode, body: self.on_gamma(out, opcode, body))
             self.client.send(self.manager, 0, struct.pack("=II", out["gamma"], out["id"]))
         elif out["size"]:
@@ -488,23 +499,26 @@ class Calibrator:
         if opcode == 0:  # gamma_size
             (out["size"],) = struct.unpack_from("=I", body)
             self.load(out)
-            log(f"{label}: " + ("calibration curves loaded" if out["source"] == "own"
-                                else "gamma ramp held flat")
+            log(f"{label}: " + ("Umbriel's curves undone" if out["source"] == "umbriel"
+                                else "calibration curves loaded")
                 + f" ({out['size']} entries)" + ("" if self.enabled else ", switched off for now"))
         elif opcode == 1:  # failed
             log(f"{label}: the compositor refused the curves (night light active, "
                 "or the screen went away)")
             self.drop_gamma(out)
+            if out["source"] == "umbriel":
+                notify("Colour calibration", f"{label}: the night light holds the screen; "
+                       "switch it off to compare.")
 
     def load(self, out):
-        """Send the screen's ramps. This helper's curves, flat while switched
-        off; where Umbriel applies the curves, flat, and while switched off
+        """Send the screen's ramps: this helper's curves, flat while switched
+        off; where Umbriel applies the curves (held only while switched off),
         their inverse, which undoes them."""
-        curves = out["profile"]["curves"] if out["profile"] else None
-        if out["source"] == "own":
-            curves = curves if self.enabled else None
-        else:
-            curves = None if self.enabled or not curves else [inverse(c) for c in curves]
+        curves = out["profile"]["curves"]
+        if out["source"] == "umbriel":
+            curves = [inverse(c) for c in curves]
+        elif not self.enabled:
+            curves = None
         fd = os.memfd_create("lucciola-gamma", os.MFD_CLOEXEC)
         try:
             os.write(fd, ramps(curves or FLAT, out["size"]).tobytes())
@@ -515,9 +529,11 @@ class Calibrator:
 
     def toggle(self):
         self.enabled = not self.enabled
-        calibrated = [out for out in self.outputs.values() if out["gamma"] and out["size"]]
+        calibrated = [out for out in self.outputs.values()
+                      if out["source"] == "own" and out["gamma"] and out["size"]
+                      or out["source"] == "umbriel" and out["profile"] and self.manager]
         for out in calibrated:
-            self.load(out)
+            self.hold(out)
         state = "on" if self.enabled else "off"
         log(f"calibration switched {state} on {len(calibrated)} screen(s)")
         if not calibrated:
