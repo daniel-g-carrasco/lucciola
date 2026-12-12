@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Lucciola image build: runs once inside the main Containerfile, after every
 # Margine step (build_files/) and before 99-cleanup.sh. Adds Umbriel (built
-# from a pinned commit by the Containerfile's umbriel-rpm stage) and Noctalia
+# from a pinned tag by the Containerfile's umbriel-rpm stage) and Noctalia
 # from the official Fedora repositories, makes "Lucciola" the session and the
 # system name, puts greetd with Noctalia Greeter in place of GDM as the login
 # screen (step 5), and checks the result.
@@ -29,13 +29,14 @@ err() { echo "[lucciola-build] ERROR: $*" >&2; }
 : "${NOCTALIA_VR:?NOCTALIA_VR must be set (the pinned noctalia version-release)}"
 : "${NOCTALIA_GREETER_VERSION:?NOCTALIA_GREETER_VERSION must be set (the Noctalia Greeter tag the greeter-rpm stage built)}"
 : "${LUMINOUS_VERSION:?LUMINOUS_VERSION must be set (the xdg-desktop-portal-luminous tag the luminous-rpm stage built)}"
-: "${UMBRIEL_COMMIT:?UMBRIEL_COMMIT must be set (the umbriel commit the umbriel-rpm stage built)}"
+: "${UMBRIEL_VERSION:?UMBRIEL_VERSION must be set (the umbriel tag the umbriel-rpm stage built)}"
+: "${UMBRIEL_PORTAL_VERSION:?UMBRIEL_PORTAL_VERSION must be set (the xdg-desktop-portal-umbriel tag the umbriel-rpm stage built)}"
 # The Fedora tag comes from the base, so the pin holds across a Fedora
 # release: the same version-release, built for the release underneath.
 noctalia_vr="${NOCTALIA_VR}.fc${FEDORA_VER}"
 
 # 1. Packages. Umbriel and its portal backend come from the umbriel-rpm
-#    stage (pinned commits, Lucciola's colour patches; see the spec), their
+#    stage (pinned tags, Lucciola's colour patches; see the spec), their
 #    dependencies from Fedora; Xwayland, which Umbriel starts on demand for
 #    X11 applications, comes with them. Weak dependencies off: nothing else
 #    should come along next to Noctalia, which owns the bar, launcher,
@@ -61,11 +62,11 @@ noctalia_vr="${NOCTALIA_VR}.fc${FEDORA_VER}"
 #    opens /dev/i2c-* to the logged-in user and the modules-load entry
 #    for i2c-dev.
 shopt -s nullglob
-umbriel_rpms=(/ctx/umbriel-rpm/umbriel-0.1.0-*.git"${UMBRIEL_COMMIT:0:12}".*.rpm
-              /ctx/umbriel-rpm/xdg-desktop-portal-umbriel-0.1.0-*.rpm)
+umbriel_rpms=(/ctx/umbriel-rpm/umbriel-"${UMBRIEL_VERSION}"-*.rpm
+              /ctx/umbriel-rpm/xdg-desktop-portal-umbriel-"${UMBRIEL_PORTAL_VERSION}"-*.rpm)
 shopt -u nullglob
 (( ${#umbriel_rpms[@]} == 2 )) \
-  || { echo "ERROR: expected the umbriel (${UMBRIEL_COMMIT:0:12}) and xdg-desktop-portal-umbriel RPMs in /ctx/umbriel-rpm, found ${#umbriel_rpms[@]}" >&2; exit 1; }
+  || { echo "ERROR: expected the umbriel ${UMBRIEL_VERSION} and xdg-desktop-portal-umbriel ${UMBRIEL_PORTAL_VERSION} RPMs in /ctx/umbriel-rpm, found ${#umbriel_rpms[@]}" >&2; exit 1; }
 log "installing ${umbriel_rpms[*]##*/}, noctalia-${noctalia_vr}, ddcutil, dbus-tools"
 dnf_install_pinned noctalia "$noctalia_vr" "$(rpm -E %_arch)" \
   --setopt=install_weak_deps=False "${umbriel_rpms[@]}" ddcutil dbus-tools

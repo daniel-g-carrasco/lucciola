@@ -49,11 +49,15 @@ ARG NOCTALIA_GREETER_SHA256=79344d9629393ab3f4d605068eec94d2bfe8e12402618e1521f4
 ARG LUMINOUS_VERSION=0.1.21
 ARG LUMINOUS_SHA256=d6df0ac024409de9e38f0890799b0ef3eaf71156692cc48fc0fe9059f79e8b58
 # Umbriel (the compositor of the Lucciola session) and its portal backend:
-# pinned commits and the sha256 of their archives (see the umbriel-rpm stage).
-ARG UMBRIEL_COMMIT=5f8ec1b363637f2109f852fd33055aa843f77d45
-ARG UMBRIEL_SHA256=f36bf320ff4ae622b5ced294dd92ac4228dacb7018b5db902aa866e77a1a5e1a
-ARG UMBRIEL_PORTAL_COMMIT=41fd2195296b77463fd2e0f9051b7250f2906d4b
-ARG UMBRIEL_PORTAL_SHA256=c272d94b652a8f6bf9a7cc36c011058aec1eaf4089f2a29a942e983d01b7f914
+# pinned release tags and the sha256 of their archives (see the umbriel-rpm
+# stage). Renovate proposes new tags from the "renovate:" lines
+# (.github/renovate.json5); the sha256 is set by hand.
+# renovate: depName=noctalia-dev/umbriel
+ARG UMBRIEL_VERSION=1.0.0
+ARG UMBRIEL_SHA256=d10ef32170a990f06137e2b6854f7990cacb3416b5141367c66a8478fa274e05
+# renovate: depName=noctalia-dev/xdg-desktop-portal-umbriel
+ARG UMBRIEL_PORTAL_VERSION=1.0.0
+ARG UMBRIEL_PORTAL_SHA256=c0ed592a943da0d97f7f018dccb167138bcfcc277a28fac5f499cb48721c8877
 
 # ----- Build context: scripts that should NOT end up in the final image -----
 FROM scratch AS ctx
@@ -139,25 +143,28 @@ RUN --mount=type=cache,dst=/var/cache \
         LUMINOUS_SHA256="${LUMINOUS_SHA256}" \
         bash /src/build-rpm.sh
 
-# ----- Umbriel and its portal: RPMs built from their pinned commits -----
+# ----- Umbriel and its portal: RPMs built from their pinned release tags -----
 # The compositor of the Lucciola session (lucciola/build.sh step 2) and its
-# xdg-desktop-portal backend. Umbriel has no releases yet, so commits are
-# pinned and each archive is checked against its sha256; Terra's nightly
-# builds cannot be pinned. Built on the image's own base, so they link
-# against the wlroots 0.20 the image ships. To move a commit: set it and the
-# sha256 of https://github.com/noctalia-dev/<repo>/archive/<commit>.tar.gz
-# (the ARGs at the top), check the specs' BuildRequires against meson.build
-# and that Lucciola's patches (lucciola/umbriel/*.patch) still apply.
+# xdg-desktop-portal backend, built from the tags' archives, each checked
+# against its sha256 (until 1.0.0, 2026-12, Umbriel had no releases and
+# commits were pinned). Terra keeps only its newest build, which a pin
+# cannot hold. Built on the image's own base, so they link against the
+# wlroots 0.20 the image ships. To move a tag: set the version and the
+# sha256 of https://github.com/noctalia-dev/<repo>/archive/refs/tags/v<version>.tar.gz
+# (the ARGs at the top), check the specs' BuildRequires and installed files
+# against meson.build, that Lucciola's patches (lucciola/umbriel/*.patch)
+# still apply, and that Lucciola's Umbriel configuration still means what it
+# did (umbriel config validate does not catch a changed action meaning).
 FROM ${BASE_IMAGE} AS umbriel-rpm
-ARG UMBRIEL_COMMIT
+ARG UMBRIEL_VERSION
 ARG UMBRIEL_SHA256
-ARG UMBRIEL_PORTAL_COMMIT
+ARG UMBRIEL_PORTAL_VERSION
 ARG UMBRIEL_PORTAL_SHA256
 COPY lucciola/umbriel/ /src/
 RUN --mount=type=cache,dst=/var/cache \
     --mount=type=tmpfs,dst=/tmp \
-    env UMBRIEL_COMMIT="${UMBRIEL_COMMIT}" UMBRIEL_SHA256="${UMBRIEL_SHA256}" \
-        UMBRIEL_PORTAL_COMMIT="${UMBRIEL_PORTAL_COMMIT}" UMBRIEL_PORTAL_SHA256="${UMBRIEL_PORTAL_SHA256}" \
+    env UMBRIEL_VERSION="${UMBRIEL_VERSION}" UMBRIEL_SHA256="${UMBRIEL_SHA256}" \
+        UMBRIEL_PORTAL_VERSION="${UMBRIEL_PORTAL_VERSION}" UMBRIEL_PORTAL_SHA256="${UMBRIEL_PORTAL_SHA256}" \
         bash /src/build-rpm.sh
 
 # ----- The build: Universal Blue silverblue-main:45 unless overridden -----
@@ -245,7 +252,8 @@ ARG NOCTALIA_VR=5.6.0-1
 # the version that stage built (the ARG at the top).
 ARG NOCTALIA_GREETER_VERSION
 ARG LUMINOUS_VERSION
-ARG UMBRIEL_COMMIT
+ARG UMBRIEL_VERSION
+ARG UMBRIEL_PORTAL_VERSION
 COPY lucciola/system_files/ /
 # The website's single page carries the guide; a copy ships so the Lucciola
 # Guide launcher opens it without a network (/usr/libexec/margine/guide-open).
@@ -261,7 +269,8 @@ RUN --mount=type=bind,from=lucciola-ctx,source=/build.sh,target=/ctx/lucciola/bu
     --mount=type=cache,dst=/var/log \
     --mount=type=tmpfs,dst=/tmp \
     env NOCTALIA_VR="${NOCTALIA_VR}" NOCTALIA_GREETER_VERSION="${NOCTALIA_GREETER_VERSION}" \
-        LUMINOUS_VERSION="${LUMINOUS_VERSION}" UMBRIEL_COMMIT="${UMBRIEL_COMMIT}" \
+        LUMINOUS_VERSION="${LUMINOUS_VERSION}" UMBRIEL_VERSION="${UMBRIEL_VERSION}" \
+        UMBRIEL_PORTAL_VERSION="${UMBRIEL_PORTAL_VERSION}" \
         bash /ctx/lucciola/build.sh
 
 # ----- Signed kernel in place, initramfs, residue sweep, lint -----

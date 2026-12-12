@@ -1,0 +1,126 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Grasso <code@danielgrasso.com>
+Date: Sat, 12 Dec 2026 12:00:00 +0100
+Subject: [PATCH 3/3] fix(color): leave the vcgt calibration to the output's
+ gamma ramp
+
+Umbriel 1.0.0 stages a profile's vcgt calibration after an SDR gamut
+mapping. In Lucciola the same curves are already the output's gamma
+ramp: color-calibration loads them through wlr-gamma-control for every
+screen with a calibrated profile, and that ramp still applies after the
+mapping, so a screen with both would be calibrated twice (curves that
+lower green and blue by 5% at white would lower them by 9%). The curves
+stay with the ramp, as before 1.0.0: Super+Shift+C still switches them
+off to compare, and Noctalia's night light still cannot change a
+calibrated screen.
+
+Harness: color_profile_lut and color_profile_sampled_curve expect the
+calibrated profile to map like the plain one, with vcgt_staged false
+(the values come from the checks' own arithmetic; not run here).
+---
+ docs/user/display-features.md                    |  2 +-
+ src/output/output.cpp                            | 16 +++++-----------
+ .../harness/checks/protocol/color_profile_lut.sh | 12 ++++++------
+ .../protocol/color_profile_sampled_curve.sh      | 11 +++++------
+ 4 files changed, 17 insertions(+), 24 deletions(-)
+
+diff --git a/docs/user/display-features.md b/docs/user/display-features.md
+index 92339b4b..da5d6e21 100644
+--- a/docs/user/display-features.md
++++ b/docs/user/display-features.md
+@@ -195,7 +195,7 @@ ICC import accepts matrix-shaper profiles whose three color channels share one t
+ 
+ With `sdr_gamut = "srgb"`, Umbriel also accepts RGB display profiles with 3D LUTs in both directions. It uses relative colorimetric intent with black-point compensation. The output description carries the ICC file and the preferred description offers sRGB for compositing. The output LUT covers the sRGB working gamut, so it clips out-of-range components before converting to the display encoding.
+ 
+-When an SDR gamut mapping is staged, Umbriel applies the selected ICC profile's optional `vcgt` calibration once, after encoding the SDR frame into the display's color space. This works with both matrix-shaper and 3D LUT profiles. Separate hardware cursor planes bypass this render pass. `umbriel color` reports whether it is staged (`vcgt staged`, the JSON's `vcgt_staged`). An unusable calibration tag produces a warning and the color mapping still applies.
++The selected ICC profile's optional `vcgt` calibration is not staged with the SDR gamut mapping: the calibration curves are the output's gamma ramp, which a client such as Lucciola's color-calibration loads through wlr-gamma-control and which applies after the mapping, so staging them as well would apply them twice. `umbriel color` reports `vcgt staged: no` (the JSON's `vcgt_staged`). An unusable calibration tag produces a warning and the color mapping still applies.
+ 
+ While a mapping is staged, direct scanout is disabled (`color_profile = "none"` restores it) and SDR frames leave the 8-bit fast path for FP16 composition with a per-damage re-encode. That increases composition and encoding work on redraws and may increase GPU power use. Output screenshots and recordings show the on-screen mapped result. A window capture keeps the client's own colorimetry and metadata instead, so the same window can differ from the screen while a mapping is staged.
+ 
+diff --git a/src/output/output.cpp b/src/output/output.cpp
+index a8b74b56..facaa510 100644
+--- a/src/output/output.cpp
++++ b/src/output/output.cpp
+@@ -597,17 +597,11 @@ namespace umbriel {
+     // down that chain instead of failing the config (never fail the output).
+     std::optional<PanelColorimetry> panel;
+     ColorTransformPtr calibration;
+-    const auto stageTransform = [this](ColorTransformPtr encode, wlr_color_transform* ramp) {
+-      if (ramp != nullptr) {
+-        wlr_color_transform* stages[] = {encode.get(), ramp};
+-        ColorTransformPtr calibrated(wlr_color_transform_init_pipeline(stages, std::size(stages)));
+-        if (calibrated) {
+-          m_sdrCalibration = true;
+-          encode = std::move(calibrated);
+-        } else {
+-          kLog.warn("output '{}': failed to stage the vcgt calibration ramp", m_output->name);
+-        }
+-      }
++    // The profile's vcgt calibration is not staged: Lucciola's color-calibration
++    // loads the same curves as the output's gamma ramp (wlr-gamma-control),
++    // which still applies after this transform, so staging them here as well
++    // would apply the calibration twice.
++    const auto stageTransform = [this](ColorTransformPtr encode, wlr_color_transform* /*ramp*/) {
+       m_sdrGamutTransform = std::move(encode);
+     };
+     if (source != "edid") {
+diff --git a/tests/harness/checks/protocol/color_profile_lut.sh b/tests/harness/checks/protocol/color_profile_lut.sh
+index 59a6e0b2..79cba950 100644
+--- a/tests/harness/checks/protocol/color_profile_lut.sh
++++ b/tests/harness/checks/protocol/color_profile_lut.sh
+@@ -52,17 +52,17 @@ write_icc_matrix_profile "$CALIBRATED" 0 1.8 lut vcgt > /dev/null
+ color_config "color_profile = \"$CALIBRATED\"
+ sdr_gamut = \"srgb\""
+ "$UMBRIEL" color --json | jq -e --arg profile "$CALIBRATED" '
+-  .outputs[0] | .color_profile_resolved == $profile and .vcgt_staged
++  .outputs[0] | .color_profile_resolved == $profile and (.vcgt_staged | not)
+ ' > /dev/null
+ 
+-# The ramp multiplies the LUT's output by (0.75, 0.625, 0.5).
+-# The calibration changes scanout values while the captured description still
+-# describes the same panel colorimetry.
+-assert_pixel "98 73 50"
++# The ramp, which would multiply the LUT's output by (0.75, 0.625, 0.5), is not
++# staged: it belongs to the output's gamma ramp. The calibrated profile maps
++# like the plain one.
++assert_pixel "131 116 99"
+ printf 'unset\n' >&"$CLIENT_FD"
+ await_lines "$CLIENT_LOG" '{"event":"snapshot","label":"unset"' 1
+ "$UMBRIEL" settle > /dev/null
+-assert_pixel "81 61 42"
++assert_pixel "108 97 83"
+ 
+ color_config "color_profile = \"$CALIBRATED\"
+ sdr_gamut = \"native\""
+diff --git a/tests/harness/checks/protocol/color_profile_sampled_curve.sh b/tests/harness/checks/protocol/color_profile_sampled_curve.sh
+index cabeef8a..8afa533a 100644
+--- a/tests/harness/checks/protocol/color_profile_sampled_curve.sh
++++ b/tests/harness/checks/protocol/color_profile_sampled_curve.sh
+@@ -96,19 +96,18 @@ if ! color_pixels_close "$parametric_tagged" "$untagged_gray"; then
+   exit 1
+ fi
+ 
+-# Apply calibration to the same frame while the compositor already uses a
+-# sampled encode curve. The channel gains must apply to the encoded values.
++# A profile with calibration curves on the same frame: the curves belong to the
++# output's gamma ramp and are not staged, so the frame keeps its values.
+ CALIBRATED="$RUNTIME/matrix-calibrated.icc"
+ write_icc_matrix_profile "$CALIBRATED" 0 1.8 sampled vcgt > /dev/null
+ color_config "color_profile = \"$CALIBRATED\"
+ sdr_gamut = \"srgb\""
+ "$UMBRIEL" color --json | jq -e --arg profile "$CALIBRATED" '
+-  .outputs[0] | .color_profile_resolved == $profile and .vcgt_staged
++  .outputs[0] | .color_profile_resolved == $profile and (.vcgt_staged | not)
+ ' > /dev/null
+-read -r red green blue <<< "$parametric_tagged"
+-expected="$(((red * 3 + 2) / 4)) $(((green * 5 + 4) / 8)) $(((blue + 1) / 2))"
++expected="$parametric_tagged"
+ calibrated=$(color_sample_center)
+ if ! color_pixels_close "$calibrated" "$expected"; then
+-  echo "calibration after the sampled curve gave [$calibrated], expected [$expected]"
++  echo "a profile with calibration curves after the sampled curve gave [$calibrated], expected [$expected]"
+   exit 1
+ fi
+-- 
+2.56.1
+

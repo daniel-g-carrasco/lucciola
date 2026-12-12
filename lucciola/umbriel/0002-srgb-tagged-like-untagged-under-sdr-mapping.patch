@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Daniel Grasso <code@danielgrasso.com>
 Date: Sat, 21 Nov 2026 13:47:22 +0100
-Subject: [PATCH 2/2] fix(color): sRGB-tagged SDR decodes like untagged SDR
+Subject: [PATCH 2/3] fix(color): sRGB-tagged SDR decodes like untagged SDR
  under a staged SDR gamut mapping
 
 With untagged SDR decoded by the sdr_transfer curve, a client that tags
@@ -26,7 +26,7 @@ color_profile_srgb_tagged pins tagged equal to untagged.
  create mode 100755 tests/harness/checks/protocol/color_profile_srgb_transfer.sh
 
 diff --git a/docs/user/display-features.md b/docs/user/display-features.md
-index cdf05373..b0b115c3 100644
+index 984a366b..92339b4b 100644
 --- a/docs/user/display-features.md
 +++ b/docs/user/display-features.md
 @@ -132,7 +132,7 @@ hdr = "on"
@@ -153,7 +153,7 @@ index 00000000..33d5344c
 +done
 +color_stop_client
 diff --git a/umbrielfx/include/umbrielfx/render/pass.h b/umbrielfx/include/umbrielfx/render/pass.h
-index 012d915e..4e87c746 100644
+index 6cc48690..8617e879 100644
 --- a/umbrielfx/include/umbrielfx/render/pass.h
 +++ b/umbrielfx/include/umbrielfx/render/pass.h
 @@ -39,6 +39,9 @@ struct fx_gles_render_pass {
@@ -165,12 +165,12 @@ index 012d915e..4e87c746 100644
 +  bool sdr_gamut_mapping;
    GLuint output_lut;
    float output_lut_dim;
-   pixman_region32_t updated_region;
+   GLuint output_icc_lut;
 diff --git a/umbrielfx/render/fx_renderer/fx_pass.c b/umbrielfx/render/fx_renderer/fx_pass.c
-index 7e26c693..4324ecb7 100644
+index 429ae48a..ce71612a 100644
 --- a/umbrielfx/render/fx_renderer/fx_pass.c
 +++ b/umbrielfx/render/fx_renderer/fx_pass.c
-@@ -2227,8 +2227,14 @@ void fx_render_pass_add_texture(struct fx_gles_render_pass* pass, const struct f
+@@ -2330,8 +2330,14 @@ void fx_render_pass_add_texture(struct fx_gles_render_pass* pass, const struct f
        options->primaries == NULL || color_primaries_equal(options->primaries, &primaries_srgb);
    // Only untagged content inherits the pass's SDR curve. Explicit sRGB is
    // the piecewise curve requested by compound_power_2_4 in color-management-v1.
@@ -186,7 +186,7 @@ index 7e26c693..4324ecb7 100644
      source_tf = pass->sdr_tf;
    }
    const enum wlr_color_transfer_function target_tf =
-@@ -3806,6 +3812,7 @@ struct fx_gles_render_pass* fx_begin_buffer_pass(
+@@ -3985,6 +3991,7 @@ struct fx_gles_render_pass* fx_begin_buffer_pass(
  
    struct fx_framebuffer* target = buffer;
    enum wlr_color_transfer_function sdr_tf = WLR_COLOR_TRANSFER_FUNCTION_SRGB;
@@ -194,7 +194,7 @@ index 7e26c693..4324ecb7 100644
    if (has_color_transform) {
      struct output_transform_state state = {
          .tf = WLR_COLOR_TRANSFER_FUNCTION_EXT_LINEAR,
-@@ -3826,6 +3833,7 @@ struct fx_gles_render_pass* fx_begin_buffer_pass(
+@@ -4005,6 +4012,7 @@ struct fx_gles_render_pass* fx_begin_buffer_pass(
      if (state.tf == WLR_COLOR_TRANSFER_FUNCTION_ST2084_PQ || state.has_matrix) {
        sdr_tf = pq_sdr_transfer;
      }
@@ -202,7 +202,7 @@ index 7e26c693..4324ecb7 100644
      struct wlr_allocator* allocator = output_buffers != NULL ? output_buffers->allocator : renderer->allocator;
      if (allocator == NULL) {
        wlr_log(WLR_ERROR, "No allocator available for FP16 blend buffer");
-@@ -3931,6 +3939,7 @@ struct fx_gles_render_pass* fx_begin_buffer_pass(
+@@ -4119,6 +4127,7 @@ struct fx_gles_render_pass* fx_begin_buffer_pass(
    pass->prev_ctx = *prev_ctx;
    pass->has_color_transform = has_color_transform;
    pass->sdr_tf = sdr_tf;

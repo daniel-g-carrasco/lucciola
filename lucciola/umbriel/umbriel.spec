@@ -1,12 +1,15 @@
-# Umbriel, packaged by Lucciola from a pinned upstream commit.
+# Umbriel, packaged by Lucciola from a pinned upstream release tag.
 #
 # Lucciola's compositor: the Lucciola session runs Umbriel with the Noctalia
-# shell on top (lucciola/build.sh, step 2). Umbriel has no releases yet
-# (0.1.0, 2026-11), so the commit is pinned and its archive checked against
-# a sha256 by build-rpm.sh. Built in the Containerfile's umbriel-rpm stage on
-# the image's own base, so it links against the wlroots 0.20 the image ships
-# (Umbriel needs >= 0.20.1 and < 0.21). Not in Fedora; Terra has nightly
-# builds only, which a pin cannot hold.
+# shell on top (lucciola/build.sh, step 2). The version comes from the build
+# (--define "umbriel_version X.Y.Z", UMBRIEL_VERSION in the Containerfile) and
+# build-rpm.sh checks the tag's archive against its sha256 before rpmbuild
+# runs. Built in the Containerfile's umbriel-rpm stage on the image's own
+# base, so it links against the wlroots 0.20 the image ships (Umbriel needs
+# >= 0.20.1 and < 0.21). Not in Fedora; Terra keeps only its newest build,
+# which a pin cannot hold.
+# Until 1.0.0 (2026-12) Umbriel had no releases and Lucciola pinned commits
+# (0.1.0-0.1.git<commit>); 1.0.0 sorts above them.
 #
 # Lucciola's patches (each says why):
 #   0001  untagged SDR decodes with sdr_transfer (gamma 2.2) while an SDR
@@ -14,19 +17,24 @@
 #         profile no longer lifts the shadows
 #   0002  sRGB-tagged SDR (Chromium, Electron) decodes like untagged SDR
 #         under that mapping, so one colour is shown as one value
-# Proposed upstream: noctalia-dev/umbriel#885.
+#   0003  a profile's vcgt calibration is not staged with the mapping: the
+#         curves are the screen's gamma ramp, which Lucciola's
+#         color-calibration loads, so they are applied once
+# 0001 and 0002 proposed upstream: noctalia-dev/umbriel#885.
 
 Name:           umbriel
-Version:        0.1.0
-Release:        0.1.git%{umbriel_short}%{?dist}
+Version:        %{umbriel_version}
+Release:        1%{?dist}
 Summary:        Wayland compositor with scrolling, dwindle and master layouts
 License:        MIT
 URL:            https://github.com/noctalia-dev/umbriel
-Source0:        %{url}/archive/%{umbriel_commit}.tar.gz
+# Named after the package: the portal's tag archive is v<version>.tar.gz too.
+Source0:        %{url}/archive/refs/tags/v%{version}.tar.gz#/%{name}-%{version}.tar.gz
 Patch0:         0001-sdr-transfer-for-staged-sdr-mapping.patch
 Patch1:         0002-srgb-tagged-like-untagged-under-sdr-mapping.patch
+Patch2:         0003-vcgt-stays-with-the-gamma-ramp.patch
 
-# The pkg-config names come from meson.build of the commit.
+# The pkg-config names come from meson.build of the tag.
 BuildRequires:  gcc-c++
 BuildRequires:  meson
 BuildRequires:  pkgconfig(wayland-server)
@@ -65,7 +73,7 @@ and stacking layouts, per-output workspaces, window rules, colour management
 with ICC profiles, and fluid animations. It pairs with the Noctalia shell.
 
 %prep
-%autosetup -n umbriel-%{umbriel_commit} -p1
+%autosetup -n umbriel-%{version} -p1
 
 %build
 # lcms2 on: ICC characterization of the panel (color_profile); tests off: the
@@ -91,6 +99,11 @@ rm -rf %{buildroot}%{_prefix}/lib/dinit.d
 %{_userunitdir}/umbriel-shutdown.target
 
 %changelog
-* Sun Nov 22 2026 Daniel Grasso Carrasco <code@danielgrasso.com> - 0.1.0-0.1.git%{umbriel_short}
+* Sat Dec 12 2026 Daniel Grasso Carrasco <code@danielgrasso.com> - %{umbriel_version}-1
+- Upstream release 1.0.0 (tag v1.0.0, commit 7bf60c5), built from the tag.
+  0001 and 0002 rebased; 0003 leaves the vcgt calibration to the gamma
+  ramp, as before 1.0.0.
+
+* Sun Nov 22 2026 Daniel Grasso Carrasco <code@danielgrasso.com> - 0.1.0-0.1
 - Built from a pinned upstream commit for the Lucciola image, with two
   colour patches (0001, 0002).
