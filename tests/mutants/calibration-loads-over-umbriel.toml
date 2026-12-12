@@ -1,0 +1,9 @@
+# Since Umbriel 1.0.0 the compositor applies the calibration curves of a
+# screen it maps with a color profile (vcgt_staged in `umbriel color`). If
+# color-calibration loaded its own curves there as well, the screen would be
+# corrected twice.
+name = "calibration-loads-over-umbriel"
+file = "lucciola/system_files/usr/libexec/lucciola/color-calibration"
+old = '''and out["name"] in self.umbriel:'''
+new = '''and False:'''
+must_fail = "bash tests/color-calibration.test.sh"

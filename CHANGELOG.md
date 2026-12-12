@@ -35,13 +35,16 @@ stable release is cut.
   `--index` the same way: `umbriel config validate` does not catch it. A
   `[[workspace]]` entry with both `name` and `output` is now refused; use
   `home_output`.
-- **A screen's calibration is applied once.** Umbriel 1.0.0 applies the
-  calibration curves (vcgt) of a screen's ICC profile itself when
-  `color_profile` is set with `sdr_gamut = "srgb"`, and Lucciola's
-  color-calibration already loads them, so such a screen would have been
-  calibrated twice. Lucciola's build leaves them to color-calibration, as
-  before: Super+Shift+C still compares, and the night light still leaves a
-  calibrated screen alone. Lucciola's two other colour patches carried over.
+- **A screen's calibration is applied once, by Umbriel where it can.**
+  Umbriel 1.0.0 applies the calibration curves (vcgt) of a screen's ICC
+  profile itself when `color_profile` is set with `sdr_gamut = "srgb"`.
+  Lucciola's color-calibration now leaves those screens to it instead of
+  loading the same curves a second time, with nothing to set, and follows
+  within two seconds when such a profile is set or taken away or a screen
+  is plugged in. Super+Shift+C still compares on every screen (where Umbriel
+  applies the curves it undoes them, and the profile's colour conversion
+  stays on), and the night light still leaves a calibrated screen alone.
+  Lucciola's two colour patches carried over.
 
 ### Fixed (2026-12-11, native gaming layer)
 - **Machines with the native gaming layer keep updating when Fedora moves.**

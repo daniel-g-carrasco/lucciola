@@ -41,8 +41,7 @@ build() {  # build SPEC DEFINES...
 fetch umbriel "$UMBRIEL_VERSION" "$UMBRIEL_SHA256"
 fetch xdg-desktop-portal-umbriel "$UMBRIEL_PORTAL_VERSION" "$UMBRIEL_PORTAL_SHA256"
 cp /src/0001-sdr-transfer-for-staged-sdr-mapping.patch \
-   /src/0002-srgb-tagged-like-untagged-under-sdr-mapping.patch \
-   /src/0003-vcgt-stays-with-the-gamma-ramp.patch "$TOP/SOURCES/"
+   /src/0002-srgb-tagged-like-untagged-under-sdr-mapping.patch "$TOP/SOURCES/"
 
 build /src/umbriel.spec "umbriel_version $UMBRIEL_VERSION"
 # the portal requires the umbriel package: install the one just built

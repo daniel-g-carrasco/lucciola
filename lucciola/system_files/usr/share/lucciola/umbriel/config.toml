@@ -27,7 +27,8 @@ unfocused = "#121212FF"
 # Lucciola defaults for Noctalia once per user, then starts it. bar-widths
 # keeps the bar at a fixed width on large monitors, following hot-plugs.
 # color-calibration loads the calibration curves of the screens' ICC
-# profiles (~/.local/share/icc), as GNOME does.
+# profiles (~/.local/share/icc), as GNOME does, except where Umbriel applies
+# those of a color_profile itself.
 autostart = ["/usr/libexec/lucciola/session-start", "/usr/libexec/lucciola/bar-widths",
              "/usr/libexec/lucciola/color-calibration"]
 # The welcome window explains the keys; Super+Shift+H shows the full list.

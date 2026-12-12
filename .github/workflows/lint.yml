@@ -158,9 +158,10 @@ jobs:
         run: |
           sudo apt-get install -y -qq --no-install-recommends libxml2-utils >/dev/null 2>&1 || true
           bash tests/system-logic.test.sh
-      - name: Which calibration profile a screen gets
+      - name: Which calibration curves a screen gets
         # color-calibration's choice of profile, by model and, on compositors
-        # that send none, by the screen's description. See
+        # that send none, by the screen's description; and the curves Umbriel
+        # applies itself left to it while they change, on a fake Umbriel. See
         # tests/color-calibration.test.sh.
         run: bash tests/color-calibration.test.sh
       - name: Laptop screen only, for a dock that gives power

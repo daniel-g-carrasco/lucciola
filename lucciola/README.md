@@ -17,7 +17,7 @@ This layer adds:
 - Umbriel and its portal backend, built from pinned release tags by the
   Containerfile's `umbriel-rpm` stage (`UMBRIEL_VERSION`,
   `UMBRIEL_PORTAL_VERSION` and their sha256, which Renovate proposes and a
-  reviewer completes; specs and Lucciola's three colour patches in
+  reviewer completes; specs and Lucciola's two colour patches in
   `umbriel/`), and `noctalia` from Fedora at a
   pinned version (`NOCTALIA_VR` in the Containerfile, the Fedora tag comes
   from the base: bump it only together with a test boot, since upstream
@@ -48,10 +48,14 @@ This layer adds:
   `~/.config/lucciola/color-profiles`; `color-calibration --list` shows what
   each screen gets, and Super+Shift+C (`color-calibration --toggle`) switches
   the calibration off and on to compare. The curves and Noctalia's night light use the same
-  mechanism, so the night light cannot change a calibrated screen. Umbriel
-  itself would apply the curves of a `color_profile` set with
-  `sdr_gamut = "srgb"` (since 1.0.0); Lucciola's patch 0003 leaves them to
-  this helper, so they are applied once;
+  mechanism, so the night light cannot change a calibrated screen. Where
+  Umbriel applies the curves of a screen's `color_profile` itself
+  (`sdr_gamut = "srgb"`, since 1.0.0; `vcgt_staged` in `umbriel color`), the
+  helper loads none of its own there and holds the ramp flat, so the curves
+  are applied once; it asks Umbriel every two seconds and when screens come
+  and go, so it follows a profile set or taken away. There Super+Shift+C
+  undoes Umbriel's curves with their inverse and the profile's colour
+  conversion stays on;
 - one scroll speed for every application: toolkits turn a unit of touchpad
   scrolling into 2.5 (GTK 4), 4 (Firefox, Zen, Thunderbird) or 5.3
   (Chromium, Electron) logical pixels, so window rules scale the second

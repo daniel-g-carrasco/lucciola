@@ -17,10 +17,9 @@
 #         profile no longer lifts the shadows
 #   0002  sRGB-tagged SDR (Chromium, Electron) decodes like untagged SDR
 #         under that mapping, so one colour is shown as one value
-#   0003  a profile's vcgt calibration is not staged with the mapping: the
-#         curves are the screen's gamma ramp, which Lucciola's
-#         color-calibration loads, so they are applied once
-# 0001 and 0002 proposed upstream: noctalia-dev/umbriel#885.
+# Proposed upstream: noctalia-dev/umbriel#885. The calibration curves (vcgt)
+# of a color_profile are Umbriel's own since 1.0.0; Lucciola's
+# color-calibration leaves them to it.
 
 Name:           umbriel
 Version:        %{umbriel_version}
@@ -32,7 +31,6 @@ URL:            https://github.com/noctalia-dev/umbriel
 Source0:        %{url}/archive/refs/tags/v%{version}.tar.gz#/%{name}-%{version}.tar.gz
 Patch0:         0001-sdr-transfer-for-staged-sdr-mapping.patch
 Patch1:         0002-srgb-tagged-like-untagged-under-sdr-mapping.patch
-Patch2:         0003-vcgt-stays-with-the-gamma-ramp.patch
 
 # The pkg-config names come from meson.build of the tag.
 BuildRequires:  gcc-c++
@@ -101,8 +99,7 @@ rm -rf %{buildroot}%{_prefix}/lib/dinit.d
 %changelog
 * Sat Dec 12 2026 Daniel Grasso Carrasco <code@danielgrasso.com> - %{umbriel_version}-1
 - Upstream release 1.0.0 (tag v1.0.0, commit 7bf60c5), built from the tag.
-  0001 and 0002 rebased; 0003 leaves the vcgt calibration to the gamma
-  ramp, as before 1.0.0.
+  0001 and 0002 rebased.
 
 * Sun Nov 22 2026 Daniel Grasso Carrasco <code@danielgrasso.com> - 0.1.0-0.1
 - Built from a pinned upstream commit for the Lucciola image, with two
