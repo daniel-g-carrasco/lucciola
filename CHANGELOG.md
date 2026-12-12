@@ -7,6 +7,22 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Fixed (2026-12-13, night light on a calibrated screen)
+- **The night light works on a screen whose calibration Umbriel applies.**
+  Since 1.0.0 Umbriel applies a calibrated screen's curves itself, but
+  Lucciola's color-calibration kept holding that screen's gamma ramp, flat,
+  and Noctalia's night light needs the same ramp: on the laptop panel it
+  did nothing ("gamma control failed for an output"). color-calibration
+  now leaves the ramp free there, and the night light warms the screen on
+  top of its calibration. Super+Shift+C still compares: it takes the ramp
+  to undo the calibration and lets go of it when pressed again. While the
+  night light is on, the comparison cannot take the ramp and a notification
+  says to switch the night light off first; if the night light comes on
+  while the comparison shows the screen uncalibrated, it stays off on that
+  screen until it is switched off and on again. Screens whose curves
+  color-calibration loads itself are unchanged: the night light still
+  leaves them alone.
+
 ### Changed (2026-12-12, Umbriel 1.0.0)
 - **Umbriel moves to its first release, 1.0.0**, from its commit of
   2026-12-05 (5f8ec1b, 44 commits), and its portal to its own 1.0.0. The

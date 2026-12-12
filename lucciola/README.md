@@ -47,15 +47,17 @@ This layer adds:
   profiles in `~/.local/share/icc`, as GNOME does. Per-screen choices go in
   `~/.config/lucciola/color-profiles`; `color-calibration --list` shows what
   each screen gets, and Super+Shift+C (`color-calibration --toggle`) switches
-  the calibration off and on to compare. The curves and Noctalia's night light use the same
-  mechanism, so the night light cannot change a calibrated screen. Where
-  Umbriel applies the curves of a screen's `color_profile` itself
+  the calibration off and on to compare. The helper's curves and Noctalia's night light use the
+  same mechanism, so the night light cannot change a screen that gets them.
+  Where Umbriel applies the curves of a screen's `color_profile` itself
   (`sdr_gamut = "srgb"`, since 1.0.0; `vcgt_staged` in `umbriel color`), the
-  helper loads none of its own there and holds the ramp flat, so the curves
-  are applied once; it asks Umbriel every two seconds and when screens come
-  and go, so it follows a profile set or taken away. There Super+Shift+C
-  undoes Umbriel's curves with their inverse and the profile's colour
-  conversion stays on;
+  helper loads none of its own there and leaves the gamma ramp free, so the
+  curves are applied once and the night light warms the screen on top of
+  them; it asks Umbriel every two seconds and when screens come and go, so
+  it follows a profile set or taken away. There Super+Shift+C takes the ramp
+  and undoes Umbriel's curves with their inverse (the profile's colour
+  conversion stays on), and lets go of it when pressed again; while the
+  night light is on it cannot take it, and says so;
 - one scroll speed for every application: toolkits turn a unit of touchpad
   scrolling into 2.5 (GTK 4), 4 (Firefox, Zen, Thunderbird) or 5.3
   (Chromium, Electron) logical pixels, so window rules scale the second

@@ -7,9 +7,11 @@
 #   without letting a maker's name alone pick another screen's profile;
 # - the curves Umbriel applies itself (vcgt_staged in `umbriel color`) are not
 #   loaded a second time, also when that changes while it runs (a color
-#   profile set or taken away, screens plugged and unplugged), and the toggle
-#   undoes Umbriel's curves with their inverse. A fake Umbriel answers on its
-#   IPC socket, a fake Wayland client records the ramps sent.
+#   profile set or taken away, screens plugged and unplugged); there the
+#   gamma ramp is left free for the night light, and only the toggle takes it,
+#   to undo Umbriel's curves with their inverse, and lets go of it again. A
+#   fake Umbriel answers on its IPC socket, a fake Wayland client records the
+#   ramps sent.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 T="$(mktemp -d)"
@@ -83,7 +85,8 @@ check("an override of none still wins, matched on the description",
 # ---- the curves Umbriel applies itself, followed while it runs
 
 TMP = os.environ["TEST_DIR"]
-cc.notify = lambda *_: None  # no desktop notifications from a test
+NOTES = []
+cc.notify = lambda *args: NOTES.append(args)  # no desktop notifications from a test
 cc.log = lambda *_: None     # its messages are still built, and checked below
 
 
@@ -140,11 +143,11 @@ def serve():
 threading.Thread(target=serve, daemon=True).start()
 
 
-def umbriel(*staged, field=True):
+def umbriel(*staged, field=True, path=UMB_PATH):
     """What `umbriel color` reports: eDP-1 and DP-3, the named ones staged."""
     UMBRIEL["outputs"] = [
         dict({"name": name, "sdr_gamut_staged": name in staged,
-              "color_profile_resolved": UMB_PATH if name in staged else "none"},
+              "color_profile_resolved": path if name in staged else "none"},
              **({"vcgt_staged": name in staged} if field else {}))
         for name in ("eDP-1", "DP-3")]
 
@@ -209,12 +212,11 @@ check("Umbriel applies no curves: the screen gets this helper's own", ramp(cal, 
 check("a screen without a profile is left alone", dell["gamma"], None)
 check("Umbriel is asked on its socket for its colour state",
       json.loads(REQUESTS[-1]).get("cmd"), "color")
+gamma = edp["gamma"]
 umbriel("eDP-1")
 cal.refresh()
-gamma = edp["gamma"]
-check("a colour profile set while running: Umbriel's curves are not loaded as well, the ramp goes flat",
-      ramp(cal, edp), FLAT_R)
-check("and the gamma ramp stays held, so the night light leaves the screen alone", edp["gamma"], gamma)
+check("a colour profile set while running: Umbriel's curves are not loaded as well, the ramp is let go",
+      (edp["gamma"], (gamma, 1, b"") in cal.client.sent), (None, True))
 cal.toggle()
 off = ramp(cal, edp)
 worst = 0.0
@@ -225,23 +227,40 @@ for c, curve in enumerate(UMB):
         j = min(int(x), N - 2)
         back = (off[c * N + j] + (off[c * N + j + 1] - off[c * N + j]) * (x - j)) / 65535
         worst = max(worst, abs(back - i / (N - 1)))
-check("switched off: the ramp is the inverse of Umbriel's curves (worst error under 0.003)",
+check("switched off: the ramp taken, the inverse of Umbriel's curves (worst error under 0.003)",
       worst < 0.003, True)
+held = edp["gamma"]
 cal.toggle()
-check("switched on again: flat, Umbriel's curves alone", ramp(cal, edp), FLAT_R)
+check("switched on again: the ramp let go, Umbriel's curves alone and the night light free",
+      (edp["gamma"], (held, 1, b"") in cal.client.sent), (None, True))
 DOWN.append(1)
 cal.refresh()
 DOWN.clear()
-check("Umbriel not answering: nothing changes", (ramp(cal, edp), cal.umbriel), (FLAT_R, {"eDP-1": UMB_PATH}))
+check("Umbriel not answering: nothing changes", (edp["gamma"], cal.umbriel), (None, {"eDP-1": UMB_PATH}))
 umbriel()
 cal.refresh()
 check("the colour profile taken away: this helper's own curves again", ramp(cal, edp), OWN_R)
+gamma = edp["gamma"]
 cal.on_registry(1, struct.pack("=I", 2))
 check("unplugged: its gamma control destroyed", (gamma, 1, b"") in cal.client.sent, True)
 umbriel("eDP-1", "DP-3")
+cal.refresh()
+check("a screen Umbriel calibrates, with no profile here: left alone", dell["gamma"], None)
+cal.toggle()
+check("switched off: its curves undone too, from the profile Umbriel names", ramp(cal, dell), off)
 edp = plug(cal, 4, "eDP-1", "BOE NE135A1M-NY1 (eDP-1)")
-check("plugged in again while Umbriel calibrates it: flat at once", ramp(cal, edp), FLAT_R)
-check("a screen Umbriel calibrates, with no profile here: held flat too", ramp(cal, dell), FLAT_R)
+check("plugged in again while switched off: Umbriel's curves undone at once", ramp(cal, edp), off)
+NOTES.clear()
+cal.client.handlers[edp["gamma"]](1, b"")  # failed: the night light had the ramp first
+check("the night light holding the screen: the comparison gives way and says so",
+      (edp["gamma"], len(NOTES), "night light" in NOTES[-1][1] if NOTES else None), (None, 1, True))
+cal.toggle()
+check("switched on again after that: the ramp stays free", (edp["gamma"], dell["gamma"]), (None, None))
+cal, edp, _ = start("eDP-1", path=os.path.join(TMP, "umbriel", "gone.icc"))
+NOTES.clear()
+cal.toggle()
+check("Umbriel's profile unreadable here: switched off, the ramp stays free and nothing is undone",
+      (edp["gamma"], NOTES), (None, [("Colour calibration", "No screen is calibrated right now.")]))
 
 listing = io.StringIO()
 with contextlib.redirect_stdout(listing):
