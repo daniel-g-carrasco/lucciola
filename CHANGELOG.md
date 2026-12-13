@@ -7,6 +7,23 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Fixed (2026-12-13, Noctalia 5.7.0)
+- **The dock follows your windows again.** Since Umbriel 1.0.0 the dock
+  showed only its pinned apps: no running apps, no dots, no highlight for
+  the focused one. Noctalia 5.6.0 looked for windows by a workspace name
+  Umbriel 1.0.0 no longer uses. Noctalia moves to 5.7.0, which finds them
+  by screen. Also new in 5.7.0: the dock, taskbar and window switcher show
+  the icon an application gives its window; a colour picker widget for the
+  bar (`color_picker`, or `noctalia msg color-pick`); `noctalia msg
+  nightlight-temperature-set <kelvin>` and `nightlight-temperature-clear`;
+  lock-screen widgets come back after a screen reconnects while locked.
+  The screenshot settings `close_on_copy`, `close_on_save` and
+  `copy_on_close` are gone (Copy and Save now close the editor): remove
+  them if you set them yourself.
+- **Umbriel and Noctalia now move together.** A new Noctalia release is
+  proposed for review two days after it comes out, in the same update as
+  Umbriel's, so the two are always built and tested as a pair.
+
 ### Fixed (2026-12-13, native RetroArch)
 - **The cores installed with RetroArch show their names when you had
   already downloaded cores yourself.** If your `~/.config/retroarch/cores`

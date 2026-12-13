@@ -44,7 +44,8 @@ noctalia_vr="${NOCTALIA_VR}.fc${FEDORA_VER}"
 #    (wireplumber, the GNOME/GTK portals, oo7 for the Secret Service).
 #    Noctalia is pinned: upstream supports only its latest release and Fedora
 #    ships every one within a day, so a new version arrives only through a
-#    reviewed change of NOCTALIA_VR, never by itself. The other side of the
+#    reviewed change of NOCTALIA_VR, never by itself (Renovate proposes it,
+#    in one PR with Umbriel's: the two move together). The other side of the
 #    pin: the repositories do not keep a build for long (updates keeps only
 #    the newest, 5.2.1-1 left Fedora 44 on 2026-10-17; a pre-release's
 #    updates-testing, where 5.3.0-1 sat in Fedora 45, goes away at the
