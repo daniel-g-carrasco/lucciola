@@ -1,0 +1,7 @@
+# A core whose file name holds a line break would split the stamp's line of
+# absent descriptions, and the archive would be downloaded again every hour.
+name = "retroarch-data-odd-core-name"
+file = "lucciola/system_files/usr/libexec/lucciola/retroarch-data"
+old = ''' and "\n" not in f and "\r" not in f}'''
+new = '''}'''
+must_fail = "bash tests/retroarch-data.test.sh"
