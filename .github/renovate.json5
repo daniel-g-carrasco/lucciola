@@ -127,12 +127,25 @@
     },
     {
       // Umbriel and its portal are released together and built in one stage
-      // (the Containerfile's umbriel-rpm): one PR moves both.
+      // (the Containerfile's umbriel-rpm). Noctalia, the shell, talks to
+      // Umbriel over its IPC and supports only its latest release: Umbriel
+      // 1.0.0 renamed its workspaces and Noctalia 5.6.0's dock stopped seeing
+      // windows until 5.7.0 (2026-12-13). So the three move in one PR, tested
+      // together in its build and boot.
       matchDepNames: [
         'noctalia-dev/umbriel',
         'noctalia-dev/xdg-desktop-portal-umbriel',
+        'noctalia-dev/noctalia',
       ],
-      groupName: 'Umbriel',
+      groupName: 'Umbriel and Noctalia',
+    },
+    {
+      // Lucciola installs Fedora's noctalia package, which Fedora builds
+      // within a day of a release: wait for it before proposing the tag.
+      matchDepNames: [
+        'noctalia-dev/noctalia',
+      ],
+      minimumReleaseAge: '2 days',
     },
     {
       enabled: false,
@@ -234,6 +247,22 @@
       ],
       matchStrings: [
         '# renovate: depName=(?<depName>noctalia-dev/[a-z-]+)\\nARG UMBRIEL_(?:PORTAL_)?VERSION=(?<currentValue>\\d+\\.\\d+\\.\\d+)\\n',
+      ],
+      datasourceTemplate: 'github-releases',
+      extractVersionTemplate: '^v(?<version>.+)$',
+    },
+    {
+      // Noctalia, pinned as Fedora's build in the Containerfile
+      // (NOCTALIA_VR=<version>-<release>; build.sh adds the Fedora tag). The
+      // release is left as it is: a new version is Fedora's -1, and a later
+      // Fedora rebuild of the same version is still moved by hand. Grouped
+      // with Umbriel and held for a reviewer and a test boot like it.
+      customType: 'regex',
+      managerFilePatterns: [
+        '/^Containerfile$/',
+      ],
+      matchStrings: [
+        '# renovate: depName=(?<depName>noctalia-dev/noctalia)\\nARG NOCTALIA_VR=(?<currentValue>\\d+\\.\\d+\\.\\d+)-\\d+\\n',
       ],
       datasourceTemplate: 'github-releases',
       extractVersionTemplate: '^v(?<version>.+)$',

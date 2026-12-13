@@ -247,7 +247,13 @@ FROM system
 # Version and release only: build.sh adds the base's Fedora tag (.fc44, .fc45).
 # The build does not depend on the repositories still having that build:
 # when they drop it, build.sh installs Koji's signed copy of it (2026-10-20).
-ARG NOCTALIA_VR=5.6.0-1
+# Noctalia and Umbriel move together: Noctalia talks to Umbriel over its IPC
+# and supports only its latest release, so an Umbriel that changes its IPC
+# needs the Noctalia that follows it (Umbriel 1.0.0 renamed its workspaces
+# and Noctalia 5.6.0's dock stopped seeing windows until 5.7.0). Renovate
+# proposes both in one "Umbriel and Noctalia" PR (.github/renovate.json5).
+# renovate: depName=noctalia-dev/noctalia
+ARG NOCTALIA_VR=5.7.0-1
 # The greeter RPM comes from the greeter-rpm stage; build.sh installs exactly
 # the version that stage built (the ARG at the top).
 ARG NOCTALIA_GREETER_VERSION

@@ -52,10 +52,12 @@ matches the base; go through this list first, then bump the number.
   5.2.1-1 in its release repository and 5.3.0-1 only in updates-testing
   (FEDORA-2026-04f44a27d9), which a released Fedora does not enable; a
   newer Noctalia obsoleting that update before it went stable would have
-  done the same. Still a hand's work: moving `NOCTALIA_VR` when upstream
-  moves (Noctalia supports only its latest release, Fedora builds each
-  within a day), and only together with a test boot, as the Containerfile
-  comment says; and a pin whose build never went through Bodhi has no
+  done the same. Moving `NOCTALIA_VR` when upstream moves is Renovate's
+  since 2026-12-13 (Noctalia supports only its latest release, Fedora
+  builds each within a day): it proposes the new version two days after the
+  release, in one PR with Umbriel's, held for a reviewer and a test boot.
+  Still a hand's work: a Fedora rebuild of the same version (a new release
+  number); and a pin whose build never went through Bodhi has no
   signed copy, so the build fails at once, naming the Koji URL it asked
   for.
 - RemoteDesktop portal (lucciola/build.sh step 5g): xdg-desktop-portal-luminous
