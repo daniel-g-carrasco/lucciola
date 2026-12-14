@@ -1,0 +1,8 @@
+# The kernel reserve requires what the list of the commit it built says.
+# With the fallback for older commits taken always, a reserve that lost
+# game-devices-udev is published with an SBOM that does not say so.
+name = "sbom-reserve-ignores-commit-list"
+file = ".github/workflows/build-fedora-kernel.yml"
+old = '''          if [ -f "$list" ]; then'''
+new = '''          if false; then'''
+must_fail = "bash tests/sbom-components.test.sh"

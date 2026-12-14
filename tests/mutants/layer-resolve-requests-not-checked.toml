@@ -2,7 +2,7 @@
 # transaction: without it the depsolve alone decides, and dnf resolves
 # happily around a package it skipped.
 name = "layer-resolve-requests-not-checked"
-file = ".github/scripts/layer-resolve.sh"
-old = '''    done < <(plan_missing "${pkgs[@]}" <<<"$rows")'''
-new = '''    done < <(true)'''
+file = ".github/scripts/layer-plan.sh"
+old = '''  done < <(plan_missing "$@" <<<"$rows")'''
+new = '''  done < <(true)'''
 must_fail = "bash tests/layer-resolve.test.sh"

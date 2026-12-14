@@ -1,0 +1,7 @@
+# A file of the same name in /etc/udev/rules.d takes the place of the one
+# in /usr/lib: an image that ships one there does not use the pinned rule.
+name = "game-devices-etc-copy-ignored"
+file = "build_files/65-game-devices/game-devices-udev.sh"
+old = '''  for dir in "$rules" "$root/etc/udev/rules.d"; do'''
+new = '''  for dir in "$rules"; do'''
+must_fail = "bash tests/game-devices-udev.test.sh"

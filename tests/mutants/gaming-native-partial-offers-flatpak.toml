@@ -3,6 +3,6 @@
 # second time, as Flatpaks.
 name = "gaming-native-partial-offers-flatpak"
 file = "build_files/system_files/usr/share/lucciola/system/lucciola_system.py"
-old = '''    if native_variant["state"] in ("installed", "pending", "partial"):'''
-new = '''    if native_variant["state"] in ("installed", "pending"):'''
+old = '''GAMING_NATIVE_STATES = ("installed", "pending", "partial", "unavailable")'''
+new = '''GAMING_NATIVE_STATES = ("installed", "pending", "unavailable")'''
 must_fail = "bash tests/system-logic.test.sh"

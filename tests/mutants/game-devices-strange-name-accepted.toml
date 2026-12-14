@@ -1,0 +1,8 @@
+# Only files with a plain name leave the archive: the name becomes a file
+# of rules.d, written as root, and is also what the leftover-copy check and
+# the SBOM read.
+name = "game-devices-strange-name-accepted"
+file = "build_files/65-game-devices/game-devices-udev.sh"
+old = '''    if [[ ! -f "$f" || -L "$f" || ! "$name" =~ ^[a-z0-9_-]+\.rules$ ]]; then'''
+new = '''    if [[ ! -f "$f" || -L "$f" ]]; then'''
+must_fail = "bash tests/game-devices-udev.test.sh"

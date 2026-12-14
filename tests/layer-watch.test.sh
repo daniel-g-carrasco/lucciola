@@ -7,7 +7,8 @@
 # fewer than MAX_TRIES builds of main finished since the image was built;
 # after that, no build and the ntfy message instead (no loop every six
 # hours); no verdict (rc 2), a pull that fails or GitHub not answering
-# start nothing.
+# start nothing. A layer that resolves with an i686 package off its twin is
+# rc 1 like one that does not resolve, and the summary names the pair.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
@@ -19,11 +20,17 @@ check() {  # check <name> <condition...>
 }
 
 # layer-resolve: the next return code for the layer from $T/rc-<layer>
-# (one per line, consumed in order; 0 when none is left).
+# (one per line, consumed in order; 0 when none is left). rc 1 is a layer
+# that does not resolve, or, while $T/off-twin exists, one that resolves
+# with an i686 package off its twin, as layer-plan.sh prints it.
 cat > "$T/bin/layer-resolve" <<'EOF'
 #!/usr/bin/env bash
 f="$T/rc-$2"; rc="$(head -n1 "$f" 2>/dev/null)"; sed -i 1d "$f" 2>/dev/null
 echo "check $2" >> "$T/calls"
+if [[ "${rc:-0}" == 1 && -e "$T/off-twin" ]]; then
+  printf 'i686 packages at a version other than their x86_64 twin (1):\n  expat (0:2.9.0-1.fc45, image 0:2.8.5-1.fc45)\nMARGINE-X-RESOLVE: FAIL 1 i686 package(s) off their twin version (rpm-ostree may refuse the pair): expat (0:2.9.0-1.fc45, image 0:2.8.5-1.fc45)\n'
+  exit 1
+fi
 case "${rc:-0}" in
   0) echo "MARGINE-X-RESOLVE: PASS (7 requested)" ;;
   1) printf 'Problem: package libproxy-0.5.12-3.fc45.i686 from fedora requires libcurl.so.4, but none of the providers can be installed\n  - installed package libcurl-8.21.0-12.fc45.x86_64 conflicts with libcurl(x86-64) provided by libcurl-minimal-8.21.0-13.fc45.x86_64 from updates\nMARGINE-X-RESOLVE: FAIL does not resolve: Problem: package libproxy\n' ;;
@@ -85,6 +92,13 @@ check "  the outputs name the layer" is broken=gaming-native
 check "  the summary says which layer" grep -q "| gaming-native | \*\*does not resolve\*\* (looks: FF)" "$T/summary"
 check "  and which packages" grep -q "libcurl-8.21.0-12.fc45.x86_64 conflicts" "$T/summary"
 check "  the other layer resolves" grep -q "| developer | resolves" "$T/summary"
+
+touch "$T/off-twin"
+run "1 1"
+check "a layer that resolves with an i686 package off its twin, two looks: a build" is rebuild=true
+check "  the summary gives the verdict line" grep -q "| gaming-native | \*\*does not resolve\*\* (looks: FF): FAIL 1 i686 package(s) off their twin version" "$T/summary"
+check "  and names the pair under what dnf says" grep -qx "  expat (0:2.9.0-1.fc45, image 0:2.8.5-1.fc45)" "$T/summary"
+rm "$T/off-twin"
 
 run "1 0"
 check "one failing look out of three (a mirror behind): no build" is rebuild=false

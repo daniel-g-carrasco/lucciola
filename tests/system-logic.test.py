@@ -232,6 +232,20 @@ check("gaming_state falls back to the Flatpak variant", ls.gaming_state({"state"
 check("gaming_state: a pending native layer counts as native", ls.gaming_state({"state": "partial", "detail": ""}, {"state": "pending", "detail": ""})["state"] == "pending")
 grown = ls.gaming_state({"state": "partial", "detail": "4 of 7 apps"}, {"state": "partial", "detail": "Install adds them"})
 check("gaming_state: a native layer missing packages is still the native variant", grown["variant"] == "native" and grown["detail"] == "Install adds them", grown)
+check("gaming_state: and its Install opens with Native Variant on", grown["native_incomplete"] is True and
+      ls.gaming_state({"state": "absent", "detail": ""}, {"state": "installed", "detail": ""})["native_incomplete"] is False and
+      ls.gaming_state({"state": "partial", "detail": ""}, {"state": "absent", "detail": ""})["native_incomplete"] is False)
+# A native list the helper cannot read: the row is the native variant's
+# "not available" and offers neither button, whatever the Flatpak variant says.
+check("feature_status: unavailable is a state of its own, not unknown",
+      ls.feature_status("state=unavailable\ndetail=the list cannot be used\n")["state"] == "unavailable")
+lost = ls.gaming_state({"state": "partial", "detail": "4 of 7 apps"}, {"state": "unavailable", "detail": "the list cannot be used"})
+check("gaming_state: an unreadable native list wins over the Flatpak variant", lost["variant"] == "native" and lost["state"] == "unavailable", lost)
+check("  and its row offers neither Install nor Remove",
+      lost["state"] not in ls.FEATURE_INSTALL_STATES and lost["state"] not in ls.FEATURE_REMOVE_STATES)
+check("every state has a label, and the buttons know only states",
+      set(ls.FEATURE_STATES) | {"unknown"} == set(ls.FEATURE_STATE_LABELS) and
+      set(ls.FEATURE_INSTALL_STATES) | set(ls.FEATURE_REMOVE_STATES) <= set(ls.FEATURE_STATE_LABELS))
 
 # apps_profile
 check("apps_profile stock", ls.apps_profile("absent", "absent") == "stock")

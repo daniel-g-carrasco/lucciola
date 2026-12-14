@@ -1,7 +1,8 @@
-# A rule file is read by udev as root: only plain files with a plain name
-# leave the archive.
+# A rule file is read by udev as root: a link in the archive is not a rule
+# file, even when it points at a plain one. Without this check the link's
+# target is what gets installed under the link's name.
 name = "game-devices-link-accepted"
 file = "build_files/65-game-devices/game-devices-udev.sh"
 old = '''    if [[ ! -f "$f" || -L "$f" || ! "$name" =~ ^[a-z0-9_-]+\.rules$ ]]; then'''
-new = '''    if [[ ! -f "$f" ]]; then'''
+new = '''    if [[ ! -f "$f" || ! "$name" =~ ^[a-z0-9_-]+\.rules$ ]]; then'''
 must_fail = "bash tests/game-devices-udev.test.sh"

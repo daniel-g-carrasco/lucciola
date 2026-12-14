@@ -186,8 +186,14 @@ lucciola-gaming-native:
         - winetricks         (adds fonts and Windows libraries to a Wine
                               prefix)
         - input-remapper     (remaps the buttons of a mouse, keyboard or
-                              controller; its service starts at boot and
-                              applies the presets you marked "autoload")
+                              controller. It brings a system service,
+                              input-remapper.service, which Lucciola turns
+                              on: it runs as root from every boot, reads
+                              the input devices it remaps and applies the
+                              presets you marked "autoload". To keep the
+                              layer without the service, after the
+                              restart: sudo systemctl disable --now
+                              input-remapper.service)
       Flatpaks (for launchers without an official RPM):
         - com.heroicgameslauncher.hgl   (Epic + GOG)
         - com.usebottles.bottles        (Wine prefix manager)
@@ -208,9 +214,8 @@ lucciola-gaming-native:
     proprietary + Mesa-git side-by-side.
     To roll this back: ujust lucciola-gaming-native-remove
     To switch from the Flatpak variant first: ujust lucciola-gaming-remove
-    Already have this variant? The list grew on 2026-12-14 (vkBasalt for
-    32-bit games, libFAudio, winetricks, input-remapper): running this
-    again adds what your machine does not have.
+    Already have this variant? The list above grew on 2026-12-14: running
+    this again adds what your machine does not have.
     The package set lives in /usr/share/margine/gaming-native-packages.txt,
     shared with the smoke-boot dry-run check.
     EOF
@@ -230,12 +235,15 @@ lucciola-gaming-native:
 lucciola-gaming-native-remove:
     #!/usr/bin/bash
     set -euo pipefail
+    # The names come from the list itself, through the helper that removes
+    # them: a copy written here would have to follow every change of the list.
+    pkgs="$(/usr/libexec/lucciola/feature gaming-native packages | tr '\n' ' ')"
     echo "This will:"
     echo "  - rpm-ostree uninstall the packages of"
-    echo "    /usr/share/margine/gaming-native-packages.txt that are layered"
-    echo "    (steam, lutris, RetroArch, gamescope, vkBasalt, mangohud, goverlay,"
-    echo "    libFAudio, winetricks, input-remapper) and the 32-bit libraries"
-    echo "    steam brought"
+    echo "    /usr/share/margine/gaming-native-packages.txt that are layered,"
+    echo "    with the 32-bit libraries steam brought and input-remapper's"
+    echo "    service:"
+    echo "$pkgs" | fold -s -w 68 | sed 's/^/      /'
     echo "  - flatpak uninstall Heroic, Bottles, Protontricks, ProtonPlus"
     echo
     echo "  NOT touched (part of the image, not of the layer):"

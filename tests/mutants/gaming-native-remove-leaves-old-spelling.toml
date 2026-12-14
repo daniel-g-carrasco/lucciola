@@ -2,6 +2,6 @@
 # before holds the request under that spelling, and Remove must take it.
 name = "gaming-native-remove-leaves-old-spelling"
 file = "build_files/system_files/usr/libexec/lucciola/feature"
-old = '''    [[ "$p" != *.x86_64 ]] || pkgs+=("${p%.x86_64}")'''
-new = '''    :'''
+old = '''  uninstall_layered "${NATIVE_PKGS[@]}" "${GAMING_NATIVE_FORMER_REQUESTS[@]}"'''
+new = '''  uninstall_layered "${NATIVE_PKGS[@]}"'''
 must_fail = "bash tests/gaming-layer.test.sh"

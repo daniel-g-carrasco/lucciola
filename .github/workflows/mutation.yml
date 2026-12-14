@@ -9,6 +9,12 @@
 # `policy` job) so a moved guard is noticed at once; running the checks is
 # this workflow's job. The one mutant whose check needs Flatpak 1.16 runs in
 # the Fedora container, like the test itself in lint.yml.
+#
+# The paths below cover every file a mutant breaks: a pull request that
+# changes a guard runs its mutants. tests/mutation-filter.test.sh fails
+# when a mutant's file is outside them (until 2026-12-14 twenty-one were,
+# the game-devices step, the gaming list and the layers' preset among
+# them: a pull request touching only those ran no mutant).
 name: Mutation checks
 
 on:
@@ -19,10 +25,23 @@ on:
     paths:
       - 'tests/**'
       - '.github/scripts/**'
+      - '.github/smoke/**'
       - '.github/workflows/mutation.yml'
+      - '.github/workflows/build.yml'
+      - '.github/workflows/build-fedora-kernel.yml'
       - 'build_files/00-common.sh'
+      - 'build_files/sbom-required-components.txt'
+      - 'build_files/40-spec-scripts/scripts/**'
+      - 'build_files/60-ujust-services/**'
+      - 'build_files/65-game-devices/**'
       - 'build_files/custom-kernel/**'
+      - 'build_files/system_files/usr/bin/**'
+      - 'build_files/system_files/usr/lib/systemd/**'
       - 'build_files/system_files/usr/libexec/**'
+      - 'build_files/system_files/usr/share/lucciola/system/**'
+      - 'lucciola/build.sh'
+      - 'lucciola/system_files/usr/lib/firewalld/**'
+      - 'lucciola/system_files/usr/libexec/**'
       - 'tools/content-editor/**'
 
 permissions:

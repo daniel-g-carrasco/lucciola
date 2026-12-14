@@ -882,12 +882,16 @@ if rpm -q steam >/dev/null 2>&1; then
   # The package set comes from the list the recipe installs from, not a
   # copy here: the copy said "retroarch" after #407 renamed the package to
   # RetroArch (rpm names are case-sensitive), so every complete native
-  # layer failed this check (2026-10-07).
-  native_list=/usr/share/margine/gaming-native-packages.txt
-  if [[ -r "$native_list" ]]; then
-    mapfile -t native_rpms < <(grep -vE '^[[:space:]]*(#|$)' "$native_list")
+  # layer failed this check (2026-10-07). It is read by the helper that
+  # layers it, which also says when the list cannot be used (missing,
+  # empty, not package names): that is a failure here, with no list of
+  # this script's own to fall back on (there was one until 2026-12-14, and
+  # it had fallen behind the real list).
+  native_rpms=()
+  if native_out="$(/usr/libexec/lucciola/feature gaming-native packages 2>&1)"; then
+    mapfile -t native_rpms <<<"$native_out"
   else
-    native_rpms=(steam lutris RetroArch "${GAMING_CORE_RPMS[@]}")
+    bad "native gaming list unusable: ${native_out##*$'\n'}"
   fi
   for r in "${native_rpms[@]}"; do
     check_gaming_rpm "$r" "ujust lucciola-gaming-native"

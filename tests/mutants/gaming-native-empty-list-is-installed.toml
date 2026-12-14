@@ -1,0 +1,10 @@
+# A list with no package is not "every package is installed": until
+# 2026-12-14 an empty list read as state=installed, and the window offered
+# Remove for a variant nobody could name.
+name = "gaming-native-empty-list-is-installed"
+file = "build_files/system_files/usr/libexec/lucciola/feature"
+old = '''  if (( ${#NATIVE_PKGS[@]} == 0 )); then
+    NATIVE_LIST_PROBLEM="$GAMING_NATIVE_LIST lists no package"; return 1
+  fi'''
+new = '''  :'''
+must_fail = "bash tests/gaming-layer.test.sh"

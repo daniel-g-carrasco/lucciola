@@ -10,11 +10,20 @@
 #   - status: the helpers the Flatpak variant layers too are not this
 #     variant; a machine that layered the list before it grew is partial and
 #     told that Install adds the rest; installed and pending as before;
-#   - install layers the list as it is written; remove takes what is
-#     layered, the plain spelling an older list left in the origin included;
-#   - input-remapper's service has its line in the image's preset.
+#   - install layers the list as it is written; remove takes the list's
+#     requests and the spellings the helper declares as the list's former
+#     ones (vkBasalt), and leaves every other request, a plain libFAudio the
+#     person asked for included;
+#   - a list that is missing, empty or only comments, or has a line that is
+#     not a package name: status says unavailable (not installed), install
+#     and remove refuse before they run anything, Flatpaks included;
+#   - the validator reads the list through the helper, with none of its own;
+#   - input-remapper's service has its line in the image's preset, and the
+#     window, the password prompt, the recipe and the changelog say that the
+#     layer brings a service that runs as root.
 # install and remove run as root in a user namespace (unshare -r) or with
-# passwordless sudo, and are skipped where there is neither.
+# passwordless sudo. Where there is neither they are skipped, except with
+# GAMING_LAYER_ROOT_REQUIRED=1 (lint.yml), where that is a failure.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LIST="$ROOT/build_files/60-ujust-services/gaming-native-packages.txt"
@@ -100,7 +109,7 @@ feature() {  # feature <verb> ; sets RC and OUT, as root when AS_ROOT is set
   RC=0; : > "$T/log"
   # shellcheck disable=SC2086  # AS_ROOT is a command and its option, or nothing
   OUT="$(${AS_ROOT:-} env -i PATH="$T/bin:/usr/bin:/bin" FAKE_DEPLOY="$T/deploy.json" \
-    FAKE_INSTALLED="${INSTALLED:-}" FAKE_LOG="$T/log" LUCCIOLA_GAMING_NATIVE_LIST="$LIST" \
+    FAKE_INSTALLED="${INSTALLED:-}" FAKE_LOG="$T/log" LUCCIOLA_GAMING_NATIVE_LIST="${USE_LIST:-$LIST}" \
     bash "$FEATURE" gaming-native "$@" 2>&1)" || RC=$?
   printf '%s\n' "$OUT" > "$T/out"
 }
@@ -123,11 +132,51 @@ INSTALLED="" feature status;        check "status: the whole list requested, pen
 deploy steam
 INSTALLED="" feature status;        check "status: steam requested without the rest, partial" state_is partial
 
+check "packages prints the list, one name per line" \
+  bash -c 'out="$(LUCCIOLA_GAMING_NATIVE_LIST="$1" bash "$2" gaming-native packages)" && [ "$out" = "$3" ]' _ "$LIST" "$FEATURE" "$(printf '%s\n' "${PKGS[@]}")"
+
+# The spellings the list used before, which Remove takes with the list.
+mapfile -t FORMER < <(sed -nE 's/^GAMING_NATIVE_FORMER_REQUESTS=\((.*)\)$/\1/p' "$FEATURE" | tr ' ' '\n')
+check "the helper declares the list's former spellings: vkBasalt, and nothing else" [ "${FORMER[*]}" = vkBasalt ]
+former_on_list() {  # each is the plain name of a name.x86_64 line, and not a line itself
+  local f lines
+  lines="$(printf '%s\n' "${PKGS[@]}")"
+  for f in "${FORMER[@]}"; do
+    grep -qx -- "$f.x86_64" <<<"$lines" || { echo "$f: no $f.x86_64 line" > "$T/out"; return 1; }
+    ! grep -qx -- "$f" <<<"$lines" || { echo "$f is a line of the list" > "$T/out"; return 1; }
+  done
+}
+check "  each one the plain name of a name.x86_64 line of the list" former_on_list
+
+# A list the helper cannot use. Status needs no root: asked before anything.
+printf '' > "$T/empty.txt"
+printf '# only\n\n   # comments\n' > "$T/comments.txt"
+printf 'steam\nlutris wine\n' > "$T/two-on-a-line.txt"
+deploy steam lutris
+for bad in "$T/absent.txt" "$T/empty.txt" "$T/comments.txt" "$T/two-on-a-line.txt"; do
+  what="${bad##*/}"; what="${what%.txt}"
+  INSTALLED="steam.x86_64" USE_LIST="$bad" feature status
+  check "status, list $what: unavailable with the reason, exit 0 (rc $RC)" \
+    bash -c '[ "$1" = 0 ] && grep -qx state=unavailable <<<"$2" && grep -q "^detail=.*${3##*/}" <<<"$2" && ! grep -q "state=installed" <<<"$2"' _ "$RC" "$OUT" "$bad"
+  LUCCIOLA_GAMING_NATIVE_LIST="$bad" bash "$FEATURE" gaming-native packages > "$T/out" 2>&1 && RC=0 || RC=$?
+  check "packages, list $what: refused (rc $RC), nothing on stdout" bash -c '[ "$1" != 0 ] && ! grep -qv "^feature: " "$2"' _ "$RC" "$T/out"
+done
+OUT_ALL="$(env -i PATH="$T/bin:/usr/bin:/bin" FAKE_DEPLOY="$T/deploy.json" FAKE_INSTALLED="" FAKE_LOG="$T/log" \
+  LUCCIOLA_GAMING_NATIVE_LIST="$T/empty.txt" bash "$FEATURE" all status 2>/dev/null | grep -A1 -x '\[gaming-native\]' | tail -n1 || true)"
+check "all status with an empty list still answers for every feature, gaming-native unavailable" [ "$OUT_ALL" = "state=unavailable" ]
+
 if unshare -r true 2>/dev/null; then AS_ROOT="unshare -r"
 elif sudo -n true 2>/dev/null; then AS_ROOT="sudo -n"
-else AS_ROOT=""; echo "skip install and remove: no user namespace and no passwordless sudo here"
+else AS_ROOT=""
 fi
-if [[ -n "$AS_ROOT" ]]; then
+if [[ -z "$AS_ROOT" ]]; then
+  if [[ "${GAMING_LAYER_ROOT_REQUIRED:-}" == 1 ]]; then
+    check "install and remove can run as root here (GAMING_LAYER_ROOT_REQUIRED=1)" false
+  else
+    echo "skip install and remove: no user namespace and no passwordless sudo here"
+  fi
+else
+  uninstalled() { grep "^rpm-ostree uninstall " "$T/log" | tr " " "\n" | tail -n +3 | LC_ALL=C sort | tr "\n" " "; }
   deploy
   INSTALLED="" feature install
   check "install layers the list as it is written, name.arch included (rc $RC)" \
@@ -136,9 +185,36 @@ if [[ -n "$AS_ROOT" ]]; then
   deploy steam lutris RetroArch gamescope vkBasalt mangohud goverlay zsh
   INSTALLED="$BEFORE" feature remove
   check "remove takes what is layered, the plain vkBasalt of the older list too (rc $RC)" \
-    bash -c '[ "$1" = 0 ] && [ "$(grep "^rpm-ostree uninstall " "$2" | tr " " "\n" | tail -n +3 | LC_ALL=C sort | tr "\n" " ")" = "RetroArch gamescope goverlay lutris mangohud steam vkBasalt " ]' _ "$RC" "$T/log"
+    bash -c '[ "$1" = 0 ] && [ "$2" = "RetroArch gamescope goverlay lutris mangohud steam vkBasalt " ]' _ "$RC" "$(uninstalled)"
   check "  and nothing the person layered themselves" bash -c '! grep -q zsh "$1"' _ "$T/log"
+  # Today's list, layered, and a plain libFAudio the person asked for by
+  # hand: only vkBasalt was ever the list's request under a plain name.
+  deploy "${PKGS[@]}" libFAudio zsh
+  INSTALLED="$ALL" feature remove
+  check "remove takes today's list as it is written (rc $RC)" \
+    bash -c '[ "$1" = 0 ] && [ "$2" = "$3" ]' _ "$RC" "$(uninstalled)" "$(printf '%s\n' "${PKGS[@]}" | LC_ALL=C sort | tr '\n' ' ')"
+  check "  and leaves a plain libFAudio the person requested, as it leaves zsh" \
+    bash -c '! grep -qE "^rpm-ostree uninstall .* (libFAudio|zsh)( |$)" "$1"' _ "$T/log"
+  check "  the Flatpaks of the variant go with it" grep -q "^flatpak uninstall .*com.heroicgameslauncher.hgl" "$T/log"
+
+  # A list the helper cannot use: nothing runs, not the Flatpak half either.
+  deploy steam lutris RetroArch gamescope vkBasalt mangohud goverlay
+  for bad in "$T/absent.txt" "$T/empty.txt" "$T/comments.txt" "$T/two-on-a-line.txt"; do
+    what="${bad##*/}"; what="${what%.txt}"
+    INSTALLED="$BEFORE" USE_LIST="$bad" feature remove
+    check "remove, list $what: refused (rc $RC), no RPM and no Flatpak touched" \
+      bash -c '[ "$1" != 0 ] && [ ! -s "$2" ] && grep -q "nothing removed" <<<"$3"' _ "$RC" "$T/log" "$OUT"
+    INSTALLED="" USE_LIST="$bad" feature install
+    check "install, list $what: refused (rc $RC), nothing layered and no Flatpak installed" \
+      bash -c '[ "$1" != 0 ] && [ ! -s "$2" ] && grep -q "nothing installed" <<<"$3"' _ "$RC" "$T/log" "$OUT"
+  done
 fi
+
+# --- the validator ----------------------------------------------------------------
+VALIDATOR="$ROOT/build_files/40-spec-scripts/scripts/validate-margine-system"
+check "the validator reads the native list through the helper, and has no list of its own to fall back on" \
+  bash -c 'grep -q "native_out=\"\$(/usr/libexec/lucciola/feature gaming-native packages 2>&1)\"" "$1" &&
+           ! grep -qE "native_rpms=\([^)]|native_list=" "$1" && grep -q "bad \"native gaming list unusable" "$1"' _ "$VALIDATOR"
 
 # --- the service ------------------------------------------------------------------
 check "input-remapper's daemon is enabled by the image's preset when the layer brings it" \
@@ -150,5 +226,31 @@ units_on_a_list() {  # a unit is named after its package: input-remapper.service
   done
 }
 check "  and the preset enables nothing but units of packages on an on-demand list" units_on_a_list
+# What the layer turns on is said where a person agrees to it: the window's
+# switch, the password prompt, the recipe, and the changelog.
+GUI="$ROOT/build_files/system_files/usr/libexec/margine/system-gui"
+POLICY="$ROOT/build_files/system_files/usr/share/polkit-1/actions/dev.lucciola.admin.policy"
+JUST="$ROOT/build_files/60-custom.just"
+check "the window's Native Variant switch says Input Remapper's service runs as root, uncut" \
+  python3 -I -c '
+import re, sys
+src = open(sys.argv[1], encoding="utf-8").read()
+native = re.search(r"\"native\": ((?:\s*\"[^\"]*\"\n?)+)", src)
+text = "".join(re.findall(r"\"([^\"]*)\"", native.group(1))) if native else ""
+sys.exit(not (re.search(r"Input Remapper, whose service runs as root from every start", text)
+              and "option.set_subtitle_lines(0)" in src))' "$GUI"
+check "the password prompt of the native install says so too" \
+  python3 -I -c '
+import sys, xml.etree.ElementTree as ET
+action = next(a for a in ET.parse(sys.argv[1]).getroot().iter("action") if a.get("id") == "dev.lucciola.admin.gaming-native-on")
+sys.exit("Input Remapper, whose service runs as root" not in action.findtext("message"))' "$POLICY"
+recipe() { awk -v r="$1:" '$0 == r {on = 1; next} on && /^[^ #\[]/ {on = 0} on' "$JUST"; }
+check "the recipe names the service and says it runs as root, before it asks" \
+  bash -c 'grep -q "input-remapper.service" <<<"$1" && grep -q "runs as root from every boot" <<<"$1" &&
+           [ "$(grep -n "runs as root" <<<"$1" | head -n1 | cut -d: -f1)" -lt "$(grep -n "read -rp" <<<"$1" | head -n1 | cut -d: -f1)" ]' _ "$(recipe lucciola-gaming-native)"
+check "the remove recipe takes its package names from the helper, not from a copy" \
+  bash -c 'grep -q "/usr/libexec/lucciola/feature gaming-native packages" <<<"$1" && ! grep -qE "lutris|winetricks|goverlay" <<<"$1"' _ "$(recipe lucciola-gaming-native-remove)"
+check "the changelog says the layer brings a service that runs as root" \
+  bash -c 'sed -n "/^## \[Unreleased\]/,/^## \[[0-9v]/p" "$1" | tr "\n" " " | tr -s " " | grep -qE "input-remapper\.service.{0,60}runs as root"' _ "$ROOT/CHANGELOG.md"
 
 [ "$fails" = 0 ] && echo "gaming-layer: all checks passed" || { echo "gaming-layer: $fails check(s) failed"; exit 1; }

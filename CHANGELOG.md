@@ -17,9 +17,15 @@ stable release is cut.
     until now it came only because Lutris recommends it;
   - **winetricks**, to add fonts and Windows libraries to a Wine prefix;
   - **input-remapper**, to remap the buttons of a mouse, keyboard or
-    controller. Its service starts with the system and applies the presets
-    you marked *Autoload*; open *Input Remapper* from the launcher after
-    the restart.
+    controller. **It brings a background service**: Lucciola turns on
+    `input-remapper.service`, which runs as root from every start of the
+    system, reads the input devices it remaps and applies the presets you
+    marked *Autoload*. The recipe, the *Native Variant* switch and the
+    password prompt say so before you agree. Open *Input Remapper* from the
+    launcher after the restart; to keep the layer without the service,
+    `sudo systemctl disable --now input-remapper.service`. If you add
+    input-remapper yourself, outside the gaming layer, Lucciola turns its
+    service on in the same way.
 
   Twelve more packages, about 6 MiB more to download. **If you already
   have the native layer**, nothing changes until you ask: run
@@ -34,19 +40,27 @@ stable release is cut.
   system's.
 
 ### Changed (2026-12-14, game controllers)
-- **Newer controllers and headsets work when you plug them in, on every
-  install.** The udev rules that let Steam, RetroArch or a browser read a
-  controller were those of game-devices-udev 0.23, from May 2024. They are
-  now tag 1.1 (October 2026): 8BitDo Ultimate 2, Ultimate 2C, Pro 3 and
-  Arcade Stick, Xbox Elite 2, the Switch 2 GameCube controller, Razer's
-  Raiju and Wolverine pads, Thrustmaster sticks and throttles, the
-  Bigscreen Beyond and more. With or without a gaming layer, Flatpak Steam
-  included. What else the new tag does:
-  - a Switch Pro Controller's motion sensor no longer rotates the screen;
-  - a USB device made by Valve (a Steam Controller's receiver) may wake the
-    computer from sleep while it is plugged in;
-  - one PDP pad that the old rules left writable by every program is now
-    open to the person at the screen only, like the rest.
+- **The rules for game controllers and VR headsets are two and a half
+  years newer, on every install.** The udev rules that let Steam, RetroArch
+  or a browser open a controller were those of game-devices-udev 0.23, from
+  May 2024. They are now tag 1.1 (October 2026), which adds rules for the
+  8BitDo Ultimate 2, Ultimate 2C, Pro 3 and Arcade Stick, the Xbox Elite 2,
+  the Switch 2 GameCube controller, more of Razer's Raiju pads and the
+  Wolverine, Thrustmaster sticks and throttles, the Bigscreen Beyond and
+  more. With
+  or without a gaming layer, Flatpak Steam included. **This is what the
+  rules say, read in the tag: none of it has been tried on the devices
+  yet**, so tell us if a controller that should now work does not. What
+  else the new rules contain:
+  - a Switch Pro Controller's motion sensor is kept away from the service
+    that rotates the screen;
+  - USB devices made by Valve (a Steam Controller's receiver) are allowed
+    to wake the computer from sleep while plugged in;
+  - no rule leaves a device writable by every program any more: 0.23 did
+    that for one PDP pad.
+
+  Steam's own rules (`steam-devices`) and the others in the image stay as
+  they were, so some devices are named by two sets of rules.
 
 ### Fixed (2026-12-14, Lucciola System)
 - **A native gaming layer that misses some packages is shown as what it
@@ -55,7 +69,15 @@ stable release is cut.
   *Install* offered Steam, Lutris and RetroArch a second time, as
   Flatpaks. The row now says that the native variant is missing packages,
   and *Install* opens with *Native Variant* on. *Remove* also takes
-  vkBasalt on machines that layered it under its older name.
+  vkBasalt on machines that layered it under its older name, and only
+  that: a package you layered yourself stays, even one the layer also has
+  under another spelling (a plain `libFAudio`).
+- **A gaming layer whose package list cannot be read is no longer shown as
+  installed.** If the image's list of the native variant is missing or
+  empty, the Gaming row now says *Not available* and offers neither
+  *Install* nor *Remove*, and `ujust lucciola-gaming-native` and its
+  removal stop before changing anything. Before, the row said *Installed*
+  and *Remove* took the Flatpak apps while leaving the system packages.
 
 ### Fixed (2026-12-14, checks)
 - **The check that an on-demand layer installs now notices a package left
@@ -65,6 +87,20 @@ stable release is cut.
   in the transaction, and compares a 32-bit library with its 64-bit twin
   also when both come with the layer. The gaming list names both builds
   (`name.x86_64`, `name.i686`), and a test keeps it that way.
+- **A 32-bit library at another version than its 64-bit twin now stops the
+  image.** The check listed such pairs and passed; rpm-ostree may refuse
+  them when you install or update the gaming layer. The build now fails
+  before publishing, and the six-hourly watch of the published image
+  starts a rebuild, as it does when a layer does not resolve.
+- **A controller-rules update can no longer be merged half done.** A pull
+  request that moves the pinned game-devices-udev tag without its sha256
+  now fails its own checks, instead of stopping the first build after the
+  merge.
+- **The Fedora-kernel image is no longer asked for a component its source
+  does not have.** Which downloads the published SBOM must list is now
+  read from the commit that was built, so the reserve of an older `:stable`
+  builds, and an image that loses a component it should carry still
+  fails.
 
 ### Fixed (2026-12-13, Noctalia 5.7.0)
 - **The dock follows your windows again.** Since Umbriel 1.0.0 the dock

@@ -1,7 +1,9 @@
 # shellcheck shell=bash
 # game-devices-udev in the image, sourced by 65-game-devices/install.sh (the
-# why is there) and tested by tests/game-devices-udev.test.sh with a fake
-# curl and udevadm. Needs log and err from 00-common.sh.
+# why is there) and by the pull request check of the pin
+# (.github/scripts/game-devices-pin.sh), and tested by
+# tests/game-devices-udev.test.sh with a fake curl and udevadm. Needs log
+# and err from 00-common.sh.
 
 # The address of a tag's archive.
 game_devices_udev_url() {  # game_devices_udev_url VERSION
@@ -13,18 +15,12 @@ game_devices_udev_url() {  # game_devices_udev_url VERSION
 # is where a TAG+="uaccess" turns into an ACL for the person at the seat.
 GAME_DEVICES_UDEV_PRIORITY=71
 
-# Download the tag's archive, check it and put its rules in ROOT (the image;
-# a throwaway folder in the test), in place of the copy ublue-os-udev-rules
-# carries.
-# The files it installed are left in GAME_DEVICES_UDEV_INSTALLED.
-game_devices_udev_install() {  # game_devices_udev_install VERSION SHA256 [ROOT]
-  local version="$1" sha256="$2" root="${3:-}"
-  local rules="$root/usr/lib/udev/rules.d" base_copy="$root/usr/share/ublue-os/game-devices-udev"
-  local tmp archive f name stem
-  local -a sources=() stale=()
-  tmp="$(mktemp -d)"
-  archive="$tmp/game-devices-udev-$version.tar.gz"
-
+# Download the tag's archive to FILE and check that it is the pinned one.
+# The one place that knows how: the build (below) and the pull request
+# check both come here, so what a reviewer's check hashed is what the
+# build will accept. Nothing is unpacked.
+game_devices_udev_fetch() {  # game_devices_udev_fetch VERSION SHA256 FILE
+  local version="$1" sha256="$2" archive="$3"
   curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 15 \
     -o "$archive" "$(game_devices_udev_url "$version")" \
     || { err "game-devices-udev $version: the download failed"; return 1; }
@@ -32,6 +28,44 @@ game_devices_udev_install() {  # game_devices_udev_install VERSION SHA256 [ROOT]
   # device: only the bytes that were read when the tag was pinned go in.
   echo "$sha256  $archive" | sha256sum -c - >/dev/null \
     || { err "game-devices-udev $version: the archive is not the one pinned (sha256 $(sha256sum "$archive" | cut -d' ' -f1), expected $sha256)"; return 1; }
+}
+
+# Is NAME, a file of a rules.d folder, a copy of one of the tag's rule files
+# (SOURCE...) under a name the project has used? Whatever its priority
+# (the digits in front): upstream installs at 71, a packager may choose
+# another. The names: SOURCE's own; any <maker>-gdu.rules, the spelling
+# since 1.0, also for a maker this tag no longer has; <maker>-controllers
+# and <maker>-vr, the spellings until 1.0, for the makers of this tag.
+# A maker's bare name is not one of them: 60-nvidia.rules is the graphics
+# driver's.
+game_devices_udev_is_copy() {  # game_devices_udev_is_copy NAME SOURCE...
+  local base="$1" src stem
+  shift
+  [[ "$base" =~ ^[0-9]+-(.+)$ ]] && base="${BASH_REMATCH[1]}"
+  [[ "$base" == *-gdu.rules ]] && return 0
+  for src in "$@"; do
+    src="${src##*/}"
+    [[ "$base" == "$src" ]] && return 0
+    [[ "$src" == *-gdu.rules ]] || continue
+    stem="${src%-gdu.rules}"
+    [[ "$base" == "$stem-controllers.rules" || "$base" == "$stem-vr.rules" ]] && return 0
+  done
+  return 1
+}
+
+# Download the tag's archive, check it and put its rules in ROOT (the image;
+# a throwaway folder in the test), in place of the copy ublue-os-udev-rules
+# carries.
+# The files it installed are left in GAME_DEVICES_UDEV_INSTALLED.
+game_devices_udev_install() {  # game_devices_udev_install VERSION SHA256 [ROOT]
+  local version="$1" sha256="$2" root="${3:-}"
+  local rules="$root/usr/lib/udev/rules.d" base_copy="$root/usr/share/ublue-os/game-devices-udev"
+  local tmp archive f name dir
+  local -a sources=() stale=()
+  tmp="$(mktemp -d)"
+  archive="$tmp/game-devices-udev-$version.tar.gz"
+
+  game_devices_udev_fetch "$version" "$sha256" "$archive" || return 1
   mkdir "$tmp/src"
   tar -xzf "$archive" -C "$tmp/src" --strip-components=1 --no-same-owner --no-same-permissions
 
@@ -68,26 +102,23 @@ game_devices_udev_install() {  # game_devices_udev_install VERSION SHA256 [ROOT]
   done
   install -Dm0644 "$tmp/src/LICENSE" "$root/usr/share/licenses/game-devices-udev/LICENSE"
 
-  # One copy, whatever that package does next: no file of this priority
-  # may carry one of these makers' names under another spelling (upstream's
-  # were NN-<maker>-controllers.rules and NN-<maker>-vr.rules until 1.0,
-  # NN-<maker>-gdu.rules since), and no -gdu file may be left from a tag
-  # that had a maker this one dropped.
-  for f in "$rules/$GAME_DEVICES_UDEV_PRIORITY"-*.rules; do
-    [[ -e "$f" ]] || continue
-    [[ " ${GAME_DEVICES_UDEV_INSTALLED[*]} " == *" $f "* ]] && continue
-    name="${f##*/}"
-    if [[ "$name" == *-gdu.rules ]]; then stale+=("$name"); continue; fi
-    for stem in "${sources[@]}"; do
-      stem="${stem##*/}"; stem="${stem%.rules}"; stem="${stem%-gdu}"
-      case "$name" in
-        "$GAME_DEVICES_UDEV_PRIORITY-$stem.rules"|"$GAME_DEVICES_UDEV_PRIORITY-$stem"-controllers.rules|"$GAME_DEVICES_UDEV_PRIORITY-$stem"-vr.rules)
-          stale+=("$name") ;;
-      esac
+  # One copy of the project's files, whatever that package does next: no
+  # other file of the image's two rules.d folders (/usr/lib and /etc, where
+  # a file of the same name would even take the place of the one above) may
+  # be one of these under a name the project has used, at any priority
+  # (game_devices_udev_is_copy). What this does not see: a copy under a name
+  # of someone's own, a pre-1.0 file of a maker this tag dropped, and rules
+  # of other projects for the same devices (steam-devices, Sunshine), which
+  # stay on purpose.
+  for dir in "$rules" "$root/etc/udev/rules.d"; do
+    for f in "$dir"/*.rules; do
+      [[ -e "$f" || -L "$f" ]] || continue
+      [[ " ${GAME_DEVICES_UDEV_INSTALLED[*]} " == *" $f "* ]] && continue
+      ! game_devices_udev_is_copy "${f##*/}" "${sources[@]}" || stale+=("${f#"$root"}")
     done
   done
   if (( ${#stale[@]} )); then
-    err "game-devices-udev $version: an older copy of its rules is still in $rules: ${stale[*]}"; return 1
+    err "game-devices-udev $version: an older copy of its rules is still in the image: ${stale[*]}"; return 1
   fi
 
   # udev skips a rule it cannot parse and says so only in the journal.

@@ -150,7 +150,9 @@ FEATURE_SPECS = (
      "explain": "Steam, Lutris, Heroic, Bottles, Protontricks, ProtonPlus and RetroArch come from Flathub and work at once. "
                 "gamescope, MangoHud, vkBasalt and GOverlay are added to the system and work after a restart. A few GB of downloads.",
      "native": "Steam, Lutris and RetroArch as system packages instead of apps: anti-cheat games, VR, Steam Link and controllers "
-               "work without sandbox limits; system updates take a minute longer, and Steam brings about 200 32-bit packages.",
+               "work without sandbox limits; system updates take a minute longer, and Steam brings about 200 32-bit packages. "
+               "It also adds Input Remapper, whose service runs as root from every start of the system and reads "
+               "the keyboards, mice and controllers it remaps.",
      "working": "Installing the gaming apps from Flathub and adding the host helpers to the system. This takes a while.",
      "done": "Gaming is installed: restart to finish the host helpers",
      "remove": "The gaming apps and the host helpers are removed. Games, saves and settings in your home folder stay."},
@@ -3545,15 +3547,13 @@ class SystemWindow(Adw.ApplicationWindow):
         for spec in FEATURE_SPECS:
             key = spec["key"]
             row = self._feature_rows[key]
-            st = statuses.get(key, unknown)
-            if key == "gaming":
-                st = ls.gaming_state(st, statuses.get("gaming-native", unknown))
+            st = self._gaming() if key == "gaming" else statuses.get(key, unknown)
             self._set_loading(row, False)
             label = ls.FEATURE_STATE_LABELS[st["state"]]
             detail = st.get("detail") or (ls.last_line(error) if error else "")
             row.set_subtitle(f"{label}. {detail}" if detail else label)
-            row._install.set_visible(st["state"] in ("absent", "partial", "unknown"))
-            row._remove.set_visible(st["state"] in ("installed", "pending", "partial"))
+            row._install.set_visible(st["state"] in ls.FEATURE_INSTALL_STATES)
+            row._remove.set_visible(st["state"] in ls.FEATURE_REMOVE_STATES)
             row._install.set_sensitive(self._may(f"{key}-on"))
             row._remove.set_sensitive(self._may(f"{key}-off"))
             if st["state"] == "pending":
@@ -3563,6 +3563,12 @@ class SystemWindow(Adw.ApplicationWindow):
     def _spec(self, key):
         return next(s for s in FEATURE_SPECS if s["key"] == key)
 
+    def _gaming(self):
+        # The Gaming row's state and variant, from the two variants' states:
+        # lucciola_system.gaming_state decides, for the row and for the verbs.
+        unknown = {"state": "unknown", "detail": ""}
+        return ls.gaming_state(self._features.get("gaming", unknown), self._features.get("gaming-native", unknown))
+
     def _on_feature_install(self, _button, key):
         spec = self._spec(key)
         option = None
@@ -3570,9 +3576,10 @@ class SystemWindow(Adw.ApplicationWindow):
         if key == "gaming":
             option = Adw.SwitchRow(title="Native Variant", subtitle=spec["native"])
             # A native machine missing some of its packages: the switch is on.
-            option.set_active(self._features.get("gaming-native", {}).get("state") == "partial")
+            option.set_active(self._gaming()["native_incomplete"])
         if option is not None:
-            option.set_subtitle_lines(4)
+            # No line limit: the text says what runs as root, and must not be cut.
+            option.set_subtitle_lines(0)
             extra = Adw.PreferencesGroup()
             extra.add(option)
         body = spec["explain"]
@@ -3619,7 +3626,7 @@ class SystemWindow(Adw.ApplicationWindow):
 
         def privileged(_code=0):
             verb = f"{key}-off"
-            if key == "gaming" and self._features.get("gaming-native", {}).get("state") in ("installed", "pending", "partial"):
+            if key == "gaming" and self._gaming()["variant"] == "native":
                 verb = "gaming-native-off"
             then = None
             if option is not None and option.get_active():

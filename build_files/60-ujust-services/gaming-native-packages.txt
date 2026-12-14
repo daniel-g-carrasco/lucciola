@@ -6,6 +6,9 @@
 # this exact list, so the CI checks can never drift from what users get.
 #
 # Lines starting with # and blank lines are ignored. One package per line.
+# lucciola/feature reads and checks the list for the recipe, the window and
+# the validator (`feature gaming-native packages`); a missing or empty list,
+# or a line that is not a package name, stops install and remove.
 # A library that 32-bit games load too is two lines, name.x86_64 and
 # name.i686, never the plain name beside name.i686: dnf and rpm-ostree take
 # a plain name as "any build of it", which the i686 line already is, and
@@ -34,7 +37,10 @@
 # image does not already use.
 #   - vkBasalt.i686: post-processing for 32-bit Vulkan games too. vkBasalt
 #     was a plain name until then: machines layered before hold the request
-#     under that spelling, which lucciola/feature still removes.
+#     under that spelling, which lucciola/feature declares
+#     (GAMING_NATIVE_FORMER_REQUESTS) and still removes. A line that changes
+#     its spelling again goes there too; nothing else is removed that the
+#     list does not name.
 #   - libFAudio, both builds: XAudio2 for games under the system's Wine.
 #     lutris only recommends them, and a weak dependency is not a promise.
 #   - winetricks: the helper that adds fonts and Windows libraries to a
@@ -42,7 +48,9 @@
 #   - input-remapper: remaps the buttons and axes of a mouse, keyboard or
 #     controller. Its service is enabled by the image's preset
 #     (usr/lib/systemd/system-preset/50-lucciola-layers.preset), which the
-#     package's own scriptlet applies when rpm-ostree layers it.
+#     package's own scriptlet applies when rpm-ostree layers it. The
+#     service runs as root from every boot: the recipe, Lucciola System and
+#     its password prompt say so (the preset's comment has the details).
 # Left out on purpose:
 #   - obs-studio-plugin-vkcapture-hook-libs (the hook a game loads so that
 #     OBS can capture it): Fedora's x86_64 build recommends the OBS plugin,
