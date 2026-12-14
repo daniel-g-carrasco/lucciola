@@ -838,7 +838,11 @@ hdr "9c. Gaming layer (opt-in — checks only run if the layer was installed)"
 #   ujust lucciola-gaming-native  → the RPMs of gaming-native-packages.txt
 #                                  (steam with its 32-bit chain, lutris,
 #                                  RetroArch, gamescope, vkBasalt,
-#                                  mangohud, goverlay), 4 Flatpaks (the
+#                                  mangohud, goverlay and, since
+#                                  2026-12-14, libFAudio, winetricks and
+#                                  input-remapper; a line may be
+#                                  name.x86_64 or name.i686, which rpm -q
+#                                  reads as written), 4 Flatpaks (the
 #                                  launchers without an official RPM)
 # Until 2026-06-12 only the Flatpak path was modeled, so native users got
 # 3 false FAILs and partial states got 8 misleading ones.

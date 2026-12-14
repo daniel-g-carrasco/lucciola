@@ -1218,8 +1218,11 @@ def feature_statuses(text):
 def gaming_state(flatpak_variant, native_variant):
     """One Gaming row for two variants: the native one wins when it is
     there, so the row never calls the Flatpak set partial because the
-    native set shares four apps with it."""
-    if native_variant["state"] in ("installed", "pending"):
+    native set shares four apps with it. Partial counts as there (the
+    helper says partial only with steam as a system package): a native
+    machine whose list grew must be offered the native install, not the
+    Flatpak one."""
+    if native_variant["state"] in ("installed", "pending", "partial"):
         return dict(native_variant, variant="native")
     return dict(flatpak_variant, variant="flatpak")
 

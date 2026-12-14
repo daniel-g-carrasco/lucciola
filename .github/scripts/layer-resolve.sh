@@ -40,7 +40,13 @@
 # the check names every i686 package that would land at a version other
 # than its x86_64 twin's: rpm-ostree accepts the pair only when the files
 # the two share are identical, so the list is where an install could still
-# fail with "File exists".
+# fail with "File exists". The twin is the image's package or, for a
+# library the layer brings in both builds (the name.i686 lines of the
+# gaming list), the x86_64 build of the same transaction.
+#
+# The table is read by layer-plan.sh, beside this script and tested on its
+# own (tests/layer-resolve.test.sh); the container gets its functions in
+# front of the script below.
 set -euo pipefail
 
 IMAGE_REF="${1:?usage: layer-resolve.sh <image-ref> <gaming-native|developer|phone>}"
@@ -67,7 +73,7 @@ esac
 
 podman run --rm --network=host --entrypoint /usr/bin/bash \
   -e LIST="$LIST" -e MARK="$MARK" -e RECIPE="$RECIPE" -e SETUP="$SETUP" \
-  "$IMAGE_REF" -c '
+  "$IMAGE_REF" -c "$(< "$(dirname "$0")/layer-plan.sh")"'
 set -uo pipefail
 if [[ ! -r "$LIST" ]]; then
   echo "$MARK: FAIL $LIST is missing: $RECIPE cannot run"; exit 1
@@ -131,18 +137,17 @@ for attempt in 1 2 3; do
       echo "$MARK: FAIL the layer would change image packages: $(tr -s " \n" " " <<<"$bad")"
       exit 1
     fi
-    # The table up to "Skipping packages with broken dependencies": the
-    # newer builds dnf passed over for the locked ones are not installed.
-    rows="$(sed "/^Skipping packages/,\$d" <<<"$out" | grep -E "^ [^ ]+ +(x86_64|i686|noarch) +[^ ]+ +[^ ]+ " || true)"
+    rows="$(plan_rows <<<"$out")"
     # Every requested package lands, or is already there: dnf lists what it
     # passes over under "Skipping", and a run that drops a requested
     # package is not the transaction the recipe asks for.
     dropped=()
-    for p in "${pkgs[@]}"; do
-      awk -v n="$p" "\$1 == n {f = 1} END {exit !f}" <<<"$rows" && continue
+    while read -r p; do
+      [[ -n "$p" ]] || continue
+      rpm -q "$p" >/dev/null 2>&1 && continue
       rpm -q --whatprovides "$p" >/dev/null 2>&1 && continue
       dropped+=("$p")
-    done
+    done < <(plan_missing "${pkgs[@]}" <<<"$rows")
     if (( ${#dropped[@]} )); then
       echo "$out" | tail -n 60
       echo "$MARK: FAIL dnf would leave out ${dropped[*]}: not installable against this image"
@@ -150,16 +155,11 @@ for attempt in 1 2 3; do
     fi
     n="$(grep -c . <<<"$rows" || true)"
     n686="$(awk "\$2 == \"i686\"" <<<"$rows" | grep -c . || true)"
-    skew=()
-    while read -r name arch evr _; do
-      [[ "$arch" == i686 ]] || continue
-      twin="$(awk -v n="$name" "\$1 == n && \$2 == \"x86_64\" {print \$3}" /tmp/installed)"
-      [[ -n "$twin" && "$twin" != "$evr" ]] && skew+=("$name ($evr, image $twin)")
-    done <<<"$rows"
+    mapfile -t skew < <(plan_skew /tmp/installed <<<"$rows")
     size="$(grep -E "^Total size of inbound packages" <<<"$out" | sed -E "s/^Total size of inbound packages is ([^.]+)\..*/\1/" || true)"
     echo "$out" | sed -n "/^Transaction Summary/,\$p" | head -n 8
     if (( ${#skew[@]} )); then
-      echo "i686 packages at a version other than their x86_64 twin in the image (${#skew[@]}):"
+      echo "i686 packages at a version other than their x86_64 twin (${#skew[@]}):"
       printf "  %s\n" "${skew[@]}"
     fi
     echo "$MARK: PASS (${#pkgs[@]} requested, $n packages to install, $n686 of them i686, ${#skew[@]} i686 off their twin version, ${size:-download size unknown})"

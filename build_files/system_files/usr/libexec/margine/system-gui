@@ -3569,6 +3569,8 @@ class SystemWindow(Adw.ApplicationWindow):
         extra = None
         if key == "gaming":
             option = Adw.SwitchRow(title="Native Variant", subtitle=spec["native"])
+            # A native machine missing some of its packages: the switch is on.
+            option.set_active(self._features.get("gaming-native", {}).get("state") == "partial")
         if option is not None:
             option.set_subtitle_lines(4)
             extra = Adw.PreferencesGroup()

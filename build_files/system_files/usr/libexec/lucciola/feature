@@ -32,7 +32,7 @@ DEV="${LUCCIOLA_DEVMODE:-/usr/libexec/margine/devmode}"
 LAYER_REPO=/usr/libexec/margine/layer-repo
 PREINSTALL_KEEP=/usr/libexec/margine/flatpak-preinstall-keep
 DEV_GROUPS=/usr/bin/lucciola-dev-groups
-GAMING_NATIVE_LIST=/usr/share/margine/gaming-native-packages.txt
+GAMING_NATIVE_LIST="${LUCCIOLA_GAMING_NATIVE_LIST:-/usr/share/margine/gaming-native-packages.txt}"
 PHONE_LIST=/usr/share/margine/phone-packages.txt
 PHONE_AUTOSTART_SRC=/usr/share/lucciola/phone/org.kde.kdeconnect.nonplasma.desktop
 PHONE_AUTOSTART=/etc/xdg/autostart/org.kde.kdeconnect.nonplasma.desktop
@@ -178,15 +178,18 @@ native_pkgs() {
 gaming_native_status() {
   local -a pkgs=()
   mapfile -t pkgs < <(native_pkgs)
-  local rpms apps
+  local rpms
   rpms="$(rpm_state "${pkgs[@]}")"
-  apps="$(flatpak_count "${GAMING_NATIVE_FLATPAKS[@]}")"
+  # The list's first package (steam) is the variant: the helpers and the
+  # apps it shares with the Flatpak variant do not make it present. With
+  # steam and not the whole list, the list grew after the machine layered
+  # it (2026-12-14) or an install stopped halfway, and Install adds the rest.
+  [[ "$(rpm_state "${pkgs[0]}")" != absent ]] || rpms=absent
   case "$rpms" in
     installed) state installed "Steam, Lutris and RetroArch run as system packages; Heroic, Bottles and the Proton tools as apps" ;;
     pending)   state pending "Steam, Lutris and RetroArch are layered and work after a restart" ;;
-    absent)    if (( apps == 0 )); then state absent "Steam, Lutris and RetroArch as system packages: anti-cheat games, VR, daily play"
-               else state partial "Only the apps of the native variant are installed"; fi ;;
-    *)         state partial "Some of the native gaming packages are installed" ;;
+    absent)    state absent "Steam, Lutris and RetroArch as system packages: anti-cheat games, VR, daily play" ;;
+    *)         state partial "Steam is a system package, but the variant has gained packages this machine does not have: Install adds them" ;;
   esac
 }
 gaming_native_install() {
@@ -198,7 +201,14 @@ gaming_native_install() {
 }
 gaming_native_remove() {
   local -a pkgs=()
+  local p
   mapfile -t pkgs < <(native_pkgs)
+  # A name.x86_64 line was a plain name before the list named architectures
+  # (vkBasalt until 2026-12-14): a machine layered then holds the request
+  # under that spelling, and it goes too.
+  for p in "${pkgs[@]}"; do
+    [[ "$p" != *.x86_64 ]] || pkgs+=("${p%.x86_64}")
+  done
   uninstall_layered "${pkgs[@]}"
   say flatpak uninstall --system -y --noninteractive "${GAMING_NATIVE_FLATPAKS[@]}" || true
 }

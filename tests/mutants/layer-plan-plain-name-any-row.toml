@@ -1,0 +1,9 @@
+# dnf reads a plain name as "any build of it": asked for libFAudio and
+# libFAudio.i686 it installed the i686 build alone (2026-12-14). A plain
+# name counted as landed by the row its name.i686 twin claims is the check
+# that passed that transaction.
+name = "layer-plan-plain-name-any-row"
+file = ".github/scripts/layer-plan.sh"
+old = '''if (na in asked) got[na] = 1; else if ($1 in asked) got[$1] = 1 }'''
+new = '''if (na in asked) got[na] = 1; if ($1 in asked) got[$1] = 1 }'''
+must_fail = "bash tests/layer-resolve.test.sh"

@@ -221,6 +221,18 @@ Bazzite bakes into their image (Steam + Lutris + Heroic + Bottles +
 Protontricks + ProtonPlus as Flatpaks; gamescope + mangohud +
 vkBasalt + gamemode + goverlay + steam-devices as rpm-ostree layers).
 
+Since 2026-12-14 the native variant (`ujust lucciola-gaming-native`) also
+takes the part of Bazzite's gaming set that Fedora itself packages:
+vkBasalt and libFAudio in both builds, winetricks (Bazzite installs the
+script from GitHub, we take Fedora's package) and input-remapper; and the
+image takes game-devices-udev, which Bazzite installs as a package, from
+its pinned upstream tag (`build_files/65-game-devices/`). Not taken:
+`obs-studio-plugin-vkcapture-hook-libs` (with rpm-ostree its recommended
+plugin brings a second OBS Studio as an RPM), `openxr` and `openxr-libs`
+(nothing in the layer links the loader), and everything that comes from
+Terra or Bazzite's own repositories (their gamescope, MangoHud, Mesa,
+Xwayland, `umu-launcher`).
+
 We chose a subset because:
 - We have the CachyOS kernel, so `scx-scheds` (Bazzite's scheduler) is
   redundant

@@ -1,0 +1,8 @@
+# gamescope, MangoHud, vkBasalt and GOverlay are layered by the Flatpak
+# variant too: counted as the native variant, they make Lucciola System
+# offer the native install's Remove to a machine that never had it.
+name = "gaming-native-helpers-are-the-variant"
+file = "build_files/system_files/usr/libexec/lucciola/feature"
+old = '''  [[ "$(rpm_state "${pkgs[0]}")" != absent ]] || rpms=absent'''
+new = '''  :'''
+must_fail = "bash tests/gaming-layer.test.sh"

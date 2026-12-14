@@ -253,6 +253,27 @@ jobs:
         # resolve stops at once; only x86_64 and noarch replacements are
         # aligned, never the i686 chain. See tests/gaming-align.test.sh.
         run: bash tests/gaming-align.test.sh
+      - name: The native gaming list, and the helper that layers it
+        # gaming-native-packages.txt: a library in two builds is name.x86_64
+        # and name.i686, never a plain name beside name.i686 (dnf and
+        # rpm-ostree then install the i686 build alone, 2026-12-14).
+        # /usr/libexec/lucciola/feature on a fake rpm and rpm-ostree: a
+        # machine layered before the list grew is partial, not the Flatpak
+        # variant; remove takes the older spelling too; input-remapper's
+        # service is in the preset. See tests/gaming-layer.test.sh.
+        run: bash tests/gaming-layer.test.sh
+      - name: The resolve check reads dnf's table (requests left out, i686 twins)
+        # .github/scripts/layer-plan.sh on tables written in the test: a
+        # request the transaction leaves out is named, name.arch included;
+        # an i686 build off its x86_64 twin is named, the twin being the
+        # image's or the layer's own. See tests/layer-resolve.test.sh.
+        run: bash tests/layer-resolve.test.sh
+      - name: Controller udev rules from the pinned tag, one copy
+        # build_files/65-game-devices on a fake curl and udevadm: only the
+        # archive with the pinned sha256 is unpacked, the older copy of
+        # ublue-os-udev-rules goes, a leftover copy or rules udevadm refuses stop the build.
+        # See tests/game-devices-udev.test.sh.
+        run: bash tests/game-devices-udev.test.sh
       - name: Layer watch starts a build, at most twice per image
         # .github/scripts/layer-watch.sh (base-watch.yml) on a fake podman,
         # gh and layer-resolve: the majority of up to three looks decides a
@@ -389,9 +410,10 @@ jobs:
           bash tests/scan-what-ships.test.sh
 
       - name: Components installed outside RPM reach the SBOM
-        # scrcpy and the other downloads the build unpacks are recorded in
-        # the image and merged into the published SBOM, checked against the
-        # files (review N9). See tests/sbom-components.test.sh.
+        # scrcpy, game-devices-udev and the other downloads the build
+        # unpacks are recorded in the image and merged into the published
+        # SBOM, checked against the files (review N9). See
+        # tests/sbom-components.test.sh.
         run: bash tests/sbom-components.test.sh
 
       - name: Flatpak repair gate (flatpak-preinstall.service)

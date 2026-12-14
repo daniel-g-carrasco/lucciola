@@ -179,8 +179,15 @@ lucciola-gaming-native:
                               libretro, about 130 MB, and shows it the
                               image's cores: ujust lucciola-retroarch-data)
         - gamescope          (HDR / per-game compositor / scaling)
-        - vkBasalt           (post-processing Vulkan layer)
+        - vkBasalt           (post-processing Vulkan layer, for 64-bit and
+                              32-bit games)
         - mangohud, goverlay (FPS / GPU / CPU overlay and its settings)
+        - libFAudio          (XAudio2 for games under Wine, 64 and 32 bit)
+        - winetricks         (adds fonts and Windows libraries to a Wine
+                              prefix)
+        - input-remapper     (remaps the buttons of a mouse, keyboard or
+                              controller; its service starts at boot and
+                              applies the presets you marked "autoload")
       Flatpaks (for launchers without an official RPM):
         - com.heroicgameslauncher.hgl   (Epic + GOG)
         - com.usebottles.bottles        (Wine prefix manager)
@@ -201,6 +208,9 @@ lucciola-gaming-native:
     proprietary + Mesa-git side-by-side.
     To roll this back: ujust lucciola-gaming-native-remove
     To switch from the Flatpak variant first: ujust lucciola-gaming-remove
+    Already have this variant? The list grew on 2026-12-14 (vkBasalt for
+    32-bit games, libFAudio, winetricks, input-remapper): running this
+    again adds what your machine does not have.
     The package set lives in /usr/share/margine/gaming-native-packages.txt,
     shared with the smoke-boot dry-run check.
     EOF
@@ -221,15 +231,18 @@ lucciola-gaming-native-remove:
     #!/usr/bin/bash
     set -euo pipefail
     echo "This will:"
-    echo "  - rpm-ostree uninstall steam, lutris, RetroArch, gamescope, vkBasalt,"
-    echo "    mangohud, goverlay (the ones that are layered) and the 32-bit"
-    echo "    libraries steam brought"
+    echo "  - rpm-ostree uninstall the packages of"
+    echo "    /usr/share/margine/gaming-native-packages.txt that are layered"
+    echo "    (steam, lutris, RetroArch, gamescope, vkBasalt, mangohud, goverlay,"
+    echo "    libFAudio, winetricks, input-remapper) and the 32-bit libraries"
+    echo "    steam brought"
     echo "  - flatpak uninstall Heroic, Bottles, Protontricks, ProtonPlus"
     echo
     echo "  NOT touched (part of the image, not of the layer):"
     echo "    steam-devices, gamemode, tuned, tuned-ppd, scx-scheds."
     echo "  NOT touched (yours): ~/.config/retroarch, with the data Lucciola"
-    echo "    downloaded for RetroArch."
+    echo "    downloaded for RetroArch; ~/.config/input-remapper-2, with your"
+    echo "    presets."
     echo
     read -rp "Continue? [y/N] " ans
     case "$ans" in [yY]|[yY][eE][sS]) ;; *) echo "Aborted."; exit 0 ;; esac

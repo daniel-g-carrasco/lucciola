@@ -230,6 +230,8 @@ check("feature_statuses: a missing feature is simply absent from the dict", "doc
 check("gaming_state prefers the native variant", ls.gaming_state(sts["gaming"], sts["gaming-native"])["variant"] == "native")
 check("gaming_state falls back to the Flatpak variant", ls.gaming_state({"state": "installed", "detail": ""}, {"state": "absent", "detail": ""})["variant"] == "flatpak")
 check("gaming_state: a pending native layer counts as native", ls.gaming_state({"state": "partial", "detail": ""}, {"state": "pending", "detail": ""})["state"] == "pending")
+grown = ls.gaming_state({"state": "partial", "detail": "4 of 7 apps"}, {"state": "partial", "detail": "Install adds them"})
+check("gaming_state: a native layer missing packages is still the native variant", grown["variant"] == "native" and grown["detail"] == "Install adds them", grown)
 
 # apps_profile
 check("apps_profile stock", ls.apps_profile("absent", "absent") == "stock")

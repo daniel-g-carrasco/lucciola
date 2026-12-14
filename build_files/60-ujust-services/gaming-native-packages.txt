@@ -6,6 +6,14 @@
 # this exact list, so the CI checks can never drift from what users get.
 #
 # Lines starting with # and blank lines are ignored. One package per line.
+# A library that 32-bit games load too is two lines, name.x86_64 and
+# name.i686, never the plain name beside name.i686: dnf and rpm-ostree take
+# a plain name as "any build of it", which the i686 line already is, and
+# the x86_64 build is silently left out (libFAudio on 2026-12-14; vkBasalt
+# only arrived because goverlay recommends it).
+# tests/gaming-layer.test.sh keeps the pairs whole, and the resolve check
+# fails when a requested build is not in the transaction. rpm-ostree, dnf
+# and rpm all read name.arch as it is written.
 #
 # RetroArch is the real package name (negativo17/fedora-multimedia; it
 # Provides and Obsoletes the older Fedora "retroarch"). Requesting the
@@ -20,10 +28,41 @@
 #
 # mangohud and goverlay came with the image until 2026-10-18; they are in
 # the layer now, so a native gamer keeps them.
+#
+# From vkBasalt.i686 on, the list is the part of Bazzite's gaming set that
+# Fedora itself packages (2026-12-14); nothing comes from a repository the
+# image does not already use.
+#   - vkBasalt.i686: post-processing for 32-bit Vulkan games too. vkBasalt
+#     was a plain name until then: machines layered before hold the request
+#     under that spelling, which lucciola/feature still removes.
+#   - libFAudio, both builds: XAudio2 for games under the system's Wine.
+#     lutris only recommends them, and a weak dependency is not a promise.
+#   - winetricks: the helper that adds fonts and Windows libraries to a
+#     Wine prefix; with it come cabextract and wine-common.
+#   - input-remapper: remaps the buttons and axes of a mouse, keyboard or
+#     controller. Its service is enabled by the image's preset
+#     (usr/lib/systemd/system-preset/50-lucciola-layers.preset), which the
+#     package's own scriptlet applies when rpm-ostree layers it.
+# Left out on purpose:
+#   - obs-studio-plugin-vkcapture-hook-libs (the hook a game loads so that
+#     OBS can capture it): Fedora's x86_64 build recommends the OBS plugin,
+#     which requires OBS Studio itself, and rpm-ostree installs what a
+#     package recommends. The layer would bring a second OBS Studio, as an
+#     RPM with CEF and VLC's libraries (19 packages, about 145 MiB more to
+#     download), beside the Flatpak one Lucciola ships.
+#   - openxr-libs: SteamVR is an OpenXR runtime with its own loader, and no
+#     application of the layer links the system's one.
+#   - umu-launcher, and Bazzite's patched gamescope, MangoHud, Mesa and
+#     Xwayland, which Fedora does not have.
 steam
 lutris
 RetroArch
 gamescope
-vkBasalt
 mangohud
 goverlay
+vkBasalt.x86_64
+vkBasalt.i686
+libFAudio.x86_64
+libFAudio.i686
+winetricks
+input-remapper

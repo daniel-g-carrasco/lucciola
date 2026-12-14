@@ -7,6 +7,65 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Added (2026-12-14, native gaming layer)
+- **The native gaming layer brings more of what a gaming system has.**
+  `ujust lucciola-gaming-native` (in Lucciola System: Gaming, with *Native
+  Variant* on) now also adds, all from Fedora's own repositories:
+  - **vkBasalt for 32-bit games**: post-processing worked for 64-bit games
+    only;
+  - **libFAudio**, 64 and 32 bit (XAudio2 sound for games under Wine):
+    until now it came only because Lutris recommends it;
+  - **winetricks**, to add fonts and Windows libraries to a Wine prefix;
+  - **input-remapper**, to remap the buttons of a mouse, keyboard or
+    controller. Its service starts with the system and applies the presets
+    you marked *Autoload*; open *Input Remapper* from the launcher after
+    the restart.
+
+  Twelve more packages, about 6 MiB more to download. **If you already
+  have the native layer**, nothing changes until you ask: run
+  `ujust lucciola-gaming-native` again, or press *Install* on the Gaming
+  row, and restart. Until then Lucciola System shows Gaming as *Partial*,
+  and updates work as before.
+- Not added, and why: the OBS game-capture hook
+  (`obs-studio-plugin-vkcapture-hook-libs`), because Fedora's package
+  recommends the OBS plugin and with it a second OBS Studio as a system
+  package, beside the Flatpak one Lucciola ships; `openxr-libs`, because
+  SteamVR has its own OpenXR loader and nothing in the layer uses the
+  system's.
+
+### Changed (2026-12-14, game controllers)
+- **Newer controllers and headsets work when you plug them in, on every
+  install.** The udev rules that let Steam, RetroArch or a browser read a
+  controller were those of game-devices-udev 0.23, from May 2024. They are
+  now tag 1.1 (October 2026): 8BitDo Ultimate 2, Ultimate 2C, Pro 3 and
+  Arcade Stick, Xbox Elite 2, the Switch 2 GameCube controller, Razer's
+  Raiju and Wolverine pads, Thrustmaster sticks and throttles, the
+  Bigscreen Beyond and more. With or without a gaming layer, Flatpak Steam
+  included. What else the new tag does:
+  - a Switch Pro Controller's motion sensor no longer rotates the screen;
+  - a USB device made by Valve (a Steam Controller's receiver) may wake the
+    computer from sleep while it is plugged in;
+  - one PDP pad that the old rules left writable by every program is now
+    open to the person at the screen only, like the rest.
+
+### Fixed (2026-12-14, Lucciola System)
+- **A native gaming layer that misses some packages is shown as what it
+  is.** With Steam installed as a system package but not the whole list,
+  the Gaming row described the Flatpak variant ("4 of 7 apps") and its
+  *Install* offered Steam, Lutris and RetroArch a second time, as
+  Flatpaks. The row now says that the native variant is missing packages,
+  and *Install* opens with *Native Variant* on. *Remove* also takes
+  vkBasalt on machines that layered it under its older name.
+
+### Fixed (2026-12-14, checks)
+- **The check that an on-demand layer installs now notices a package left
+  out.** Asked for a library by its plain name and by `name.i686`, dnf and
+  rpm-ostree install the 32-bit build alone and report success; the check
+  counted the plain name as installed. It now wants every requested build
+  in the transaction, and compares a 32-bit library with its 64-bit twin
+  also when both come with the layer. The gaming list names both builds
+  (`name.x86_64`, `name.i686`), and a test keeps it that way.
+
 ### Fixed (2026-12-13, Noctalia 5.7.0)
 - **The dock follows your windows again.** Since Umbriel 1.0.0 the dock
   showed only its pinned apps: no running apps, no dots, no highlight for

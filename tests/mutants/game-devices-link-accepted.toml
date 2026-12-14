@@ -1,0 +1,7 @@
+# A rule file is read by udev as root: only plain files with a plain name
+# leave the archive.
+name = "game-devices-link-accepted"
+file = "build_files/65-game-devices/game-devices-udev.sh"
+old = '''    if [[ ! -f "$f" || -L "$f" || ! "$name" =~ ^[a-z0-9_-]+\.rules$ ]]; then'''
+new = '''    if [[ ! -f "$f" ]]; then'''
+must_fail = "bash tests/game-devices-udev.test.sh"

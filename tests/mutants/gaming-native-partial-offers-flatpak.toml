@@ -1,0 +1,8 @@
+# A native machine whose list grew is partial. Shown as the Flatpak
+# variant, its Gaming row offers to install Steam, Lutris and RetroArch a
+# second time, as Flatpaks.
+name = "gaming-native-partial-offers-flatpak"
+file = "build_files/system_files/usr/share/lucciola/system/lucciola_system.py"
+old = '''    if native_variant["state"] in ("installed", "pending", "partial"):'''
+new = '''    if native_variant["state"] in ("installed", "pending"):'''
+must_fail = "bash tests/system-logic.test.sh"
