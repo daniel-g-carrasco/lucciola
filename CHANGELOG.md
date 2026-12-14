@@ -70,8 +70,10 @@ stable release is cut.
   Flatpaks. The row now says that the native variant is missing packages,
   and *Install* opens with *Native Variant* on. *Remove* also takes
   vkBasalt on machines that layered it under its older name, and only
-  that: a package you layered yourself stays, even one the layer also has
-  under another spelling (a plain `libFAudio`).
+  that: a request you layered yourself under another spelling stays (a
+  plain `libFAudio`). A request under one of the list's own names, such
+  as `winetricks` asked for by hand, goes with the layer: rpm-ostree
+  keeps one request per name and does not say who made it.
 - **A gaming layer whose package list cannot be read is no longer shown as
   installed.** If the image's list of the native variant is missing or
   empty, the Gaming row now says *Not available* and offers neither

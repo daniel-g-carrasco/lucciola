@@ -182,7 +182,8 @@ echo "$url" >> "$PIN_CALLS"
 [[ -n "${FAKE_ARCHIVE:-}" ]] || exit 22
 cp "$FAKE_ARCHIVE" "$out"
 SH
-printf '#!/bin/sh\necho "tar $*" >> "$PIN_CALLS"\nexit 1\n' > "$T/pinbin/tar"
+# tar logs to a file no pin_check empties: the last check reads every run.
+printf '#!/bin/sh\necho "tar $*" >> "$TAR_CALLS"\nexit 1\n' > "$T/pinbin/tar"
 chmod +x "$T/pinbin/curl" "$T/pinbin/tar"
 pgit() { git -C "$PIN_REPO" -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@"; }
 pgit init -q
@@ -194,7 +195,7 @@ pinned() {  # pinned VERSION SHA256: a commit with that pin, its id on stdout
 }
 pin_check() {  # pin_check BASE HEAD [archive name]: rc in RC, output in $T/out, addresses in $T/pincalls
   : > "$T/pincalls"; RC=0
-  PIN_CALLS="$T/pincalls" FAKE_ARCHIVE="${3:+$T/$3.tar.gz}" PATH="$T/pinbin:$PATH" \
+  PIN_CALLS="$T/pincalls" TAR_CALLS="$T/tarcalls" FAKE_ARCHIVE="${3:+$T/$3.tar.gz}" PATH="$T/pinbin:$PATH" \
     bash "$PIN_REPO/.github/scripts/game-devices-pin.sh" "$1" "$2" > "$T/out" 2>&1 || RC=$?
 }
 OLD="$(pinned 9.9 "$(sha good)")"
@@ -227,7 +228,7 @@ pin_check "$NO_STEP" "$OLD" other
 check "  and fails when it is not the archive's (rc $RC)" [ "$RC" = 1 ]
 pin_check "$NO_STEP" "$NO_STEP" good
 check "pin check: a tree without the step has nothing to check (rc $RC)" [ "$RC" = 0 ]
-check "pin check: the archive was never unpacked" bash -c '! grep -rq "^tar " "$1"' _ "$T/pincalls"
+check "pin check: the archive was never unpacked, in any run above" [ ! -s "$T/tarcalls" ]
 check "lint.yml runs the pin check on pull requests, against the base" \
   grep -q 'bash .github/scripts/game-devices-pin.sh "\$BASE"' "$ROOT/.github/workflows/lint.yml"
 

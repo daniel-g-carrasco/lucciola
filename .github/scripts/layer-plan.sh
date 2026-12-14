@@ -61,10 +61,16 @@ plan_skew() {
 #     2026-12-14 the pairs were named and the verdict stayed PASS. An i686
 #     package with no x86_64 build anywhere has no twin to be off.
 plan_verdict() {
-  local mark="$1" installed="$2" out bad rows p n n686 size
+  local mark="$1" installed="$2" out bad rows skewed p n n686 size
   local -a dropped=() skew=()
   shift 2
   out="$(cat)"
+  # Without the image's inventory every i686 row would lack an image twin
+  # and the skew check would pass on the layer's rows alone.
+  if [[ ! -s "$installed" ]]; then
+    echo "$mark: FAIL the package inventory of the image ($installed) is missing or empty: no verdict on the i686 twins"
+    return 1
+  fi
   bad="$(grep -E '^ ?(Upgrading|Downgrading|Replacing|Reinstalling|Removing)' <<<"$out" || true)"
   if [[ -n "$bad" ]]; then
     tail -n 60 <<<"$out"
@@ -85,7 +91,11 @@ plan_verdict() {
   fi
   n="$(grep -c . <<<"$rows" || true)"
   n686="$(awk '$2 == "i686"' <<<"$rows" | grep -c . || true)"
-  mapfile -t skew < <(plan_skew "$installed" <<<"$rows")
+  if ! skewed="$(plan_skew "$installed" <<<"$rows")"; then
+    echo "$mark: FAIL the i686 twins could not be compared (awk on $installed failed)"
+    return 1
+  fi
+  [[ -z "$skewed" ]] || mapfile -t skew <<<"$skewed"
   size="$(grep -E '^Total size of inbound packages' <<<"$out" | sed -E 's/^Total size of inbound packages is ([^.]+)\..*/\1/' || true)"
   sed -n '/^Transaction Summary/,$p' <<<"$out" | head -n 8
   if (( ${#skew[@]} )); then

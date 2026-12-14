@@ -1,8 +1,13 @@
-# Remove as it was first written on 2026-12-14: the plain name of every
-# name.x86_64 line went too. Only vkBasalt was ever the list's request
-# under a plain name; a plain libFAudio is something the person layered.
+# Remove as it was first written on 2026-12-14, the loop as it was: the
+# plain name of every name.x86_64 line went too. Only vkBasalt was ever
+# the list's request under a plain name; a plain libFAudio is something the person layered.
 name = "gaming-native-remove-takes-plain-names"
 file = "build_files/system_files/usr/libexec/lucciola/feature"
 old = '''  uninstall_layered "${NATIVE_PKGS[@]}" "${GAMING_NATIVE_FORMER_REQUESTS[@]}"'''
-new = '''  uninstall_layered "${NATIVE_PKGS[@]}" "${NATIVE_PKGS[@]%.x86_64}"'''
+new = '''  local -a pkgs=("${NATIVE_PKGS[@]}")
+  local p
+  for p in "${NATIVE_PKGS[@]}"; do
+    [[ "$p" != *.x86_64 ]] || pkgs+=("${p%.x86_64}")
+  done
+  uninstall_layered "${pkgs[@]}"'''
 must_fail = "bash tests/gaming-layer.test.sh"

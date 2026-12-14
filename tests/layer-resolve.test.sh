@@ -142,6 +142,26 @@ verdict "${ASKED[@]}"
 check "verdict: a transaction that changes an image package: FAIL, 1" \
   bash -c '[ "$1" = 1 ] && tail -n1 "$2" | grep -q "^MARGINE-T-RESOLVE: FAIL the layer would change image packages: Upgrading:"' _ "$RC" "$T/out"
 
+# Without the inventory every i686 row lacks an image twin: the check on
+# the pairs would pass on the layer alone, so the verdict is FAIL.
+EXPAT=0:2.8.5-1.fc45 LIBFOO=0:1.0-1.fc45 plan > "$T/plan"
+mv "$T/installed" "$T/installed.kept"
+verdict "${ASKED[@]}"
+check "verdict: no inventory of the image: FAIL, 1" \
+  bash -c '[ "$1" = 1 ] && tail -n1 "$2" | grep -q "^MARGINE-T-RESOLVE: FAIL the package inventory of the image .* is missing or empty"' _ "$RC" "$T/out"
+: > "$T/installed"
+verdict "${ASKED[@]}"
+check "verdict: an empty inventory of the image: FAIL, 1" \
+  bash -c '[ "$1" = 1 ] && tail -n1 "$2" | grep -q "^MARGINE-T-RESOLVE: FAIL the package inventory of the image .* is missing or empty"' _ "$RC" "$T/out"
+mv "$T/installed.kept" "$T/installed"
+if [ "$(id -u)" != 0 ]; then
+  chmod 000 "$T/installed"
+  verdict "${ASKED[@]}"
+  check "verdict: an inventory awk cannot read: FAIL, 1" \
+    bash -c '[ "$1" = 1 ] && tail -n1 "$2" | grep -q "^MARGINE-T-RESOLVE: FAIL the i686 twins could not be compared"' _ "$RC" "$T/out"
+  chmod 644 "$T/installed"
+fi
+
 # layer-resolve.sh: the functions travel with the script. A podman that
 # keeps what it was asked to run shows the two parse as one.
 mkdir "$T/bin"
