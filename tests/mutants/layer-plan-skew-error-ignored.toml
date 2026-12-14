@@ -1,0 +1,8 @@
+# The comparison of the i686 twins ran in a process substitution, whose
+# status bash drops: an awk that failed on the inventory gave no pairs and
+# a PASS. plan_verdict now fails when plan_skew does.
+name = "layer-plan-skew-error-ignored"
+file = ".github/scripts/layer-plan.sh"
+old = '''  if ! skewed="$(plan_skew "$installed" <<<"$rows")"; then'''
+new = '''  if ! skewed="$(plan_skew "$installed" <<<"$rows" || true)"; then'''
+must_fail = "bash tests/layer-resolve.test.sh"

@@ -1,0 +1,7 @@
+# vkBasalt was a plain name on the list until 2026-12-14: a machine layered
+# before holds the request under that spelling, and Remove must take it.
+name = "gaming-native-remove-leaves-old-spelling"
+file = "build_files/system_files/usr/libexec/lucciola/feature"
+old = '''  uninstall_layered "${NATIVE_PKGS[@]}" "${GAMING_NATIVE_FORMER_REQUESTS[@]}"'''
+new = '''  uninstall_layered "${NATIVE_PKGS[@]}"'''
+must_fail = "bash tests/gaming-layer.test.sh"

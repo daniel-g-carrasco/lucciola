@@ -252,6 +252,28 @@
       extractVersionTemplate: '^v(?<version>.+)$',
     },
     {
+      // game-devices-udev, the controller and VR udev rules, pinned tag in
+      // build_files/65-game-devices/install.sh (2026-12-14). The project
+      // lives on Codeberg, a Forgejo: its tags are read there. Proposed,
+      // never automerged (the build_files rule above holds the PR for a
+      // reviewer and labels it vm-test), and nothing re-hashes the archive:
+      // upstream publishes no signed checksums. The PR changes the version
+      // line and leaves GAME_DEVICES_UDEV_SHA256, and no pull request
+      // builds the image (build.yml runs on main), so what stops it is a
+      // check of the PR itself: lint.yml, job build-inputs-need-vm-test,
+      // step "The game-devices-udev pin is a tag with its own sha256"
+      // (.github/scripts/game-devices-pin.sh) is red until the reviewer
+      // has read the tag's rules and set the sha256 (install.sh says what
+      // to read), and then compares it with the archive at the tag's
+      // address. The build on main checks the sha256 again.
+      customType: 'regex',
+      managerFilePatterns: ['/build_files/65-game-devices/install\\.sh$/'],
+      matchStrings: ['GAME_DEVICES_UDEV_VERSION=(?<currentValue>\\d+\\.\\d+(\\.\\d+)?)'],
+      depNameTemplate: 'fabiscafe/game-devices-udev',
+      datasourceTemplate: 'forgejo-tags',
+      registryUrlTemplate: 'https://codeberg.org',
+    },
+    {
       // Noctalia, pinned as Fedora's build in the Containerfile
       // (NOCTALIA_VR=<version>-<release>; build.sh adds the Fedora tag). The
       // release is left as it is: a new version is Fedora's -1, and a later

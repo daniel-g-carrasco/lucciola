@@ -1,0 +1,7 @@
+# A list that names no component is a broken list, not "nothing is
+# required": the merge would then accept an image with no record at all.
+name = "sbom-required-empty-list-passes"
+file = ".github/workflows/build.yml"
+old = '''          [ -n "$names" ] || { echo "::error::$list names no component"; exit 1; }'''
+new = '''          :'''
+must_fail = "bash tests/sbom-components.test.sh"

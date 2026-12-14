@@ -5,6 +5,7 @@
 #   /usr/libexec/lucciola/feature all status             any user, every feature
 #   /usr/libexec/lucciola/feature NAME install [OPTION]  root
 #   /usr/libexec/lucciola/feature NAME remove            root
+#   /usr/libexec/lucciola/feature gaming-native packages any user, the list
 #
 # NAME is one of: gaming, gaming-native, ai, devmode, vscode, devtools,
 # docker, tailscale, vm, sunshine, phone, slim, naked.
@@ -17,10 +18,12 @@
 #
 # Nothing here prompts or advises. `status` says the state in its first
 # two lines, which the window reads:
-#   state=installed|absent|pending|partial
+#   state=installed|absent|pending|partial|unavailable
 #   detail=<one short sentence>
 # (pending: layered with rpm-ostree, working after a restart; partial: some
-# of the pieces are there). `install` and `remove` print what they run.
+# of the pieces are there; unavailable: what the feature is made of cannot
+# be read from this image, so nothing can be said, installed or removed).
+# `install` and `remove` print what they run.
 #
 # What belongs to the user is NOT here and runs as the user afterwards,
 # from the recipe or the window: Homebrew in /home/linuxbrew (devmode),
@@ -32,7 +35,7 @@ DEV="${LUCCIOLA_DEVMODE:-/usr/libexec/margine/devmode}"
 LAYER_REPO=/usr/libexec/margine/layer-repo
 PREINSTALL_KEEP=/usr/libexec/margine/flatpak-preinstall-keep
 DEV_GROUPS=/usr/bin/lucciola-dev-groups
-GAMING_NATIVE_LIST=/usr/share/margine/gaming-native-packages.txt
+GAMING_NATIVE_LIST="${LUCCIOLA_GAMING_NATIVE_LIST:-/usr/share/margine/gaming-native-packages.txt}"
 PHONE_LIST=/usr/share/margine/phone-packages.txt
 PHONE_AUTOSTART_SRC=/usr/share/lucciola/phone/org.kde.kdeconnect.nonplasma.desktop
 PHONE_AUTOSTART=/etc/xdg/autostart/org.kde.kdeconnect.nonplasma.desktop
@@ -48,6 +51,13 @@ GAMING_FLATPAKS=(com.valvesoftware.Steam net.lutris.Lutris com.heroicgameslaunch
 GAMING_RPMS=(gamescope vkBasalt mangohud goverlay)
 GAMING_NATIVE_FLATPAKS=(com.heroicgameslauncher.hgl com.usebottles.bottles
   com.github.Matoking.protontricks com.vysp3r.ProtonPlus)
+# What the native list asked rpm-ostree for under another spelling: a
+# machine layered then still holds the request as it was written, and
+# Remove takes it with the list's own lines. Only these: any other request
+# belongs to the person, a plain libFAudio beside the list's
+# libFAudio.x86_64 included.
+#   vkBasalt: the list's line until 2026-12-14, vkBasalt.x86_64 since.
+GAMING_NATIVE_FORMER_REQUESTS=(vkBasalt)
 AI_APP=com.jeffser.Alpaca
 # Alpaca's Flatpak plugins, Ollama and the ROCm build for AMD: Alpaca 9
 # (January 2026) replaced them with its own Ollama Manager, which can run
@@ -171,35 +181,68 @@ gaming_remove() {
 }
 
 # ── gaming-native (Steam, Lutris, RetroArch as system packages) ────────
-native_pkgs() {
-  [[ -r "$GAMING_NATIVE_LIST" ]] || die "missing $GAMING_NATIVE_LIST: bad image?"
-  grep -vE '^[[:space:]]*(#|$)' "$GAMING_NATIVE_LIST"
+# The list, read and checked here and nowhere else in this helper: one
+# package name per line into NATIVE_PKGS, or 1 with the reason in
+# NATIVE_LIST_PROBLEM and NATIVE_PKGS empty. A missing file, a file with no
+# package and a line that is not a package name are the same answer: this
+# image's list cannot be used, and status, install and remove say so before
+# they do anything. (Read with mapfile from a process substitution, a
+# missing file went unnoticed, and no package at all counted as "every
+# package is installed": state=installed, and a Remove that took the
+# Flatpaks and left the RPMs. Review of 2026-12-14.)
+NATIVE_PKGS=()
+NATIVE_LIST_PROBLEM=""
+native_list() {
+  local line
+  NATIVE_PKGS=(); NATIVE_LIST_PROBLEM=""
+  if [[ ! -r "$GAMING_NATIVE_LIST" ]]; then
+    NATIVE_LIST_PROBLEM="$GAMING_NATIVE_LIST is missing"; return 1
+  fi
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
+    if [[ ! "$line" =~ ^[A-Za-z0-9][A-Za-z0-9+_.-]*$ ]]; then
+      NATIVE_PKGS=(); NATIVE_LIST_PROBLEM="$GAMING_NATIVE_LIST has a line that is not a package name: '$line'"; return 1
+    fi
+    NATIVE_PKGS+=("$line")
+  done < "$GAMING_NATIVE_LIST"
+  if (( ${#NATIVE_PKGS[@]} == 0 )); then
+    NATIVE_LIST_PROBLEM="$GAMING_NATIVE_LIST lists no package"; return 1
+  fi
+}
+gaming_native_packages() {
+  native_list || die "gaming-native: $NATIVE_LIST_PROBLEM (a broken image?)"
+  printf '%s\n' "${NATIVE_PKGS[@]}"
 }
 gaming_native_status() {
-  local -a pkgs=()
-  mapfile -t pkgs < <(native_pkgs)
-  local rpms apps
-  rpms="$(rpm_state "${pkgs[@]}")"
-  apps="$(flatpak_count "${GAMING_NATIVE_FLATPAKS[@]}")"
+  if ! native_list; then
+    state unavailable "The native variant's package list cannot be used ($NATIVE_LIST_PROBLEM): nothing is installed or removed until an update repairs the image"
+    return 0
+  fi
+  local rpms
+  rpms="$(rpm_state "${NATIVE_PKGS[@]}")"
+  # The list's first package (steam) is the variant: the helpers and the
+  # apps it shares with the Flatpak variant do not make it present. With
+  # steam and not the whole list, the list grew after the machine layered
+  # it (2026-12-14) or an install stopped halfway, and Install adds the rest.
+  [[ "$(rpm_state "${NATIVE_PKGS[0]}")" != absent ]] || rpms=absent
   case "$rpms" in
     installed) state installed "Steam, Lutris and RetroArch run as system packages; Heroic, Bottles and the Proton tools as apps" ;;
     pending)   state pending "Steam, Lutris and RetroArch are layered and work after a restart" ;;
-    absent)    if (( apps == 0 )); then state absent "Steam, Lutris and RetroArch as system packages: anti-cheat games, VR, daily play"
-               else state partial "Only the apps of the native variant are installed"; fi ;;
-    *)         state partial "Some of the native gaming packages are installed" ;;
+    absent)    state absent "Steam, Lutris and RetroArch as system packages: anti-cheat games, VR, daily play" ;;
+    *)         state partial "Steam is a system package, but the variant has gained packages this machine does not have: Install adds them" ;;
   esac
 }
 gaming_native_install() {
-  local -a pkgs=()
-  mapfile -t pkgs < <(native_pkgs)
-  say rpm-ostree install --idempotent "${pkgs[@]}"
+  native_list || die "gaming-native install: $NATIVE_LIST_PROBLEM (a broken image?): nothing installed"
+  say rpm-ostree install --idempotent "${NATIVE_PKGS[@]}"
   ensure_flathub
   say flatpak install --system -y --noninteractive --or-update flathub "${GAMING_NATIVE_FLATPAKS[@]}"
 }
 gaming_native_remove() {
-  local -a pkgs=()
-  mapfile -t pkgs < <(native_pkgs)
-  uninstall_layered "${pkgs[@]}"
+  # All or nothing: without the list the RPMs cannot be named, and taking
+  # the Flatpaks alone would leave half a variant behind.
+  native_list || die "gaming-native remove: $NATIVE_LIST_PROBLEM (a broken image?): nothing removed"
+  uninstall_layered "${NATIVE_PKGS[@]}" "${GAMING_NATIVE_FORMER_REQUESTS[@]}"
   say flatpak uninstall --system -y --noninteractive "${GAMING_NATIVE_FLATPAKS[@]}" || true
 }
 
@@ -570,6 +613,9 @@ case " ${ALL[*]} " in *" $name "*) ;; *) die "usage: feature NAME status|install
 fn="${name//-/_}"
 case "$action" in
   status)  "${fn}_status" ;;
+  packages)
+    [[ "$name" == gaming-native ]] || die "packages is for gaming-native"
+    gaming_native_packages ;;
   install) need_root "$name install"; "${fn}_install" "${3:-}" ;;
   remove)  need_root "$name remove"; "${fn}_remove" ;;
   apply-pending)

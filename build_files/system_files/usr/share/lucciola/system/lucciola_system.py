@@ -1176,14 +1176,23 @@ def pcrs_ok(pcrs):
 # ── optional features, app profiles, hardware helpers (the Features, Apps
 # and Hardware pages) ──────────────────────────────────────────────────
 
-FEATURE_STATES = ("installed", "absent", "pending", "partial")
+FEATURE_STATES = ("installed", "absent", "pending", "partial", "unavailable")
 FEATURE_STATE_LABELS = {
     "installed": "Installed",
     "absent": "Not installed",
     "pending": "Installed, working after a restart",
     "partial": "Partly installed",
+    "unavailable": "Not available",
     "unknown": "Could not read the state",
 }
+# Which buttons a feature's row offers in each state. Unavailable (the
+# helper cannot read what the feature is made of) offers neither: an
+# Install or a Remove would act on half of it.
+FEATURE_INSTALL_STATES = ("absent", "partial", "unknown")
+FEATURE_REMOVE_STATES = ("installed", "pending", "partial")
+# The native gaming variant is the machine's variant in these states; the
+# one place that says so (gaming_state below, and through it the window).
+GAMING_NATIVE_STATES = ("installed", "pending", "partial", "unavailable")
 
 
 def feature_status(text):
@@ -1218,10 +1227,20 @@ def feature_statuses(text):
 def gaming_state(flatpak_variant, native_variant):
     """One Gaming row for two variants: the native one wins when it is
     there, so the row never calls the Flatpak set partial because the
-    native set shares four apps with it."""
-    if native_variant["state"] in ("installed", "pending"):
-        return dict(native_variant, variant="native")
-    return dict(flatpak_variant, variant="flatpak")
+    native set shares four apps with it. Partial counts as there (the
+    helper says partial only with steam as a system package): a native
+    machine whose list grew must be offered the native install, not the
+    Flatpak one. Unavailable wins too (the image's native list cannot be
+    read, so which variant the machine has is not known): the row then
+    offers nothing, where the Flatpak variant's Remove would take the
+    helpers the two variants share and leave the rest of a native one.
+
+    The result carries "variant" (native or flatpak), which decides the
+    verb Install and Remove run, and "native_incomplete": the Install
+    dialog opens with Native Variant on."""
+    if native_variant["state"] in GAMING_NATIVE_STATES:
+        return dict(native_variant, variant="native", native_incomplete=native_variant["state"] == "partial")
+    return dict(flatpak_variant, variant="flatpak", native_incomplete=False)
 
 
 def apps_profile(slim_state, naked_state):

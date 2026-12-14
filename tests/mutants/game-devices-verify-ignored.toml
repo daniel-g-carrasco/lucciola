@@ -1,0 +1,7 @@
+# udev skips a rule it cannot parse and says so only in the journal: the
+# build asks udevadm verify, and a refusal stops it.
+name = "game-devices-verify-ignored"
+file = "build_files/65-game-devices/game-devices-udev.sh"
+old = '''    || { err "game-devices-udev $version: udevadm verify refuses the rules"; return 1; }'''
+new = '''    || true'''
+must_fail = "bash tests/game-devices-udev.test.sh"

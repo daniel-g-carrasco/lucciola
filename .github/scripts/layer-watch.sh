@@ -24,8 +24,14 @@
 # cures it: the build aligns the image with what the repositories hold
 # (build_files/custom-kernel/gaming-align.sh).
 #
-# The verdict is layer-resolve.sh's, against the image people run, and the
-# majority of up to three looks decides it (two that agree end it): the
+# The verdict is layer-resolve.sh's, against the image people run: rc 1
+# when the layer does not resolve and, since 2026-12-14, when it resolves
+# with an i686 package off its x86_64 twin's version, which rpm-ostree may
+# refuse to install. A build cures that when its alignment moves the
+# image's twin; when it does not (a pair the layer brings in two versions
+# while Fedora is halfway through a push, a twin dnf saw no need to
+# upgrade), two builds later the verdict is "stuck" below and a person is
+# told. The majority of up to three looks decides it (two that agree end it): the
 # mirrors disagree while a push propagates, and each look picks its mirror
 # afresh. On 2026-12-11 one mirror still served libcurl -12 and another -13:
 # the image of the 10th failed on the second and resolved on the first,
@@ -122,7 +128,8 @@ for layer in $broken; do
     echo
     echo "#### $layer: what dnf says"
     echo '```'
-    grep -E '^Problem|^  - |cannot install|conflicting' "$LOGS/$layer.log" | head -n 20 || true
+    # dnf's problems, or the i686 packages off their twin, "  name (version, image|layer version)".
+    grep -E '^Problem|^  - |cannot install|conflicting|^  [^ ]+ \([^ ]+, (image|layer) [^ ]+\)$' "$LOGS/$layer.log" | head -n 20 || true
     echo '```'
   } >> "$SUMMARY"
 done

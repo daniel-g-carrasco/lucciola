@@ -1,0 +1,9 @@
+# Status asks whether the list can be used before it counts packages: a
+# missing list must read as unavailable, never as installed.
+name = "gaming-native-status-ignores-list-problem"
+file = "build_files/system_files/usr/libexec/lucciola/feature"
+old = '''  if ! native_list; then
+    state unavailable'''
+new = '''  if native_list && false; then
+    state unavailable'''
+must_fail = "bash tests/gaming-layer.test.sh"

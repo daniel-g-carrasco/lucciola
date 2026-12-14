@@ -1,0 +1,9 @@
+# With a native list the helper cannot read, the machine's variant is not
+# known. Shown as the Flatpak variant, the Gaming row offers that
+# variant's Remove, which takes the helpers the two share and leaves the
+# rest of a native install behind.
+name = "gaming-native-unavailable-offers-flatpak"
+file = "build_files/system_files/usr/share/lucciola/system/lucciola_system.py"
+old = '''GAMING_NATIVE_STATES = ("installed", "pending", "partial", "unavailable")'''
+new = '''GAMING_NATIVE_STATES = ("installed", "pending", "partial")'''
+must_fail = "bash tests/system-logic.test.sh"

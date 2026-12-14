@@ -253,6 +253,37 @@ jobs:
         # resolve stops at once; only x86_64 and noarch replacements are
         # aligned, never the i686 chain. See tests/gaming-align.test.sh.
         run: bash tests/gaming-align.test.sh
+      - name: The native gaming list, and the helper that layers it
+        # gaming-native-packages.txt: a library in two builds is name.x86_64
+        # and name.i686, never a plain name beside name.i686 (dnf and
+        # rpm-ostree then install the i686 build alone, 2026-12-14).
+        # /usr/libexec/lucciola/feature on a fake rpm and rpm-ostree: a
+        # machine layered before the list grew is partial, not the Flatpak
+        # variant; remove takes the list and the one older spelling the
+        # helper declares, nothing else of the person's; a list that is
+        # missing or empty is "unavailable", and neither installs nor
+        # removes; input-remapper's service is in the preset and declared
+        # where a person agrees to it. Install and remove run as root
+        # (sudo on the runner): here a skip is a failure.
+        # See tests/gaming-layer.test.sh.
+        env:
+          GAMING_LAYER_ROOT_REQUIRED: "1"
+        run: bash tests/gaming-layer.test.sh
+      - name: The resolve check reads dnf's table (requests left out, i686 twins)
+        # .github/scripts/layer-plan.sh on tables written in the test: a
+        # request the transaction leaves out is named, name.arch included;
+        # an i686 build off its x86_64 twin is named, the twin being the
+        # image's or the layer's own, and the verdict is FAIL with exit 1
+        # for either. See tests/layer-resolve.test.sh.
+        run: bash tests/layer-resolve.test.sh
+      - name: Controller udev rules from the pinned tag, one copy
+        # build_files/65-game-devices on a fake curl and udevadm: only the
+        # archive with the pinned sha256 is unpacked, the older copy of
+        # ublue-os-udev-rules goes, a leftover copy (any priority, /etc
+        # too) or rules udevadm refuses stop the build. And the pull
+        # request check of the pin: a new tag with the old sha256 fails.
+        # See tests/game-devices-udev.test.sh.
+        run: bash tests/game-devices-udev.test.sh
       - name: Layer watch starts a build, at most twice per image
         # .github/scripts/layer-watch.sh (base-watch.yml) on a fake podman,
         # gh and layer-resolve: the majority of up to three looks decides a
@@ -389,10 +420,15 @@ jobs:
           bash tests/scan-what-ships.test.sh
 
       - name: Components installed outside RPM reach the SBOM
-        # scrcpy and the other downloads the build unpacks are recorded in
-        # the image and merged into the published SBOM, checked against the
-        # files (review N9). See tests/sbom-components.test.sh.
-        run: bash tests/sbom-components.test.sh
+        # scrcpy, game-devices-udev and the other downloads the build
+        # unpacks are recorded in the image and merged into the published
+        # SBOM, checked against the files (review N9). Which ones must be
+        # there is the built commit's list, and the step of each workflow
+        # that reads it is run on a tree from before and after the list.
+        # See tests/sbom-components.test.sh.
+        run: |
+          python3 -c 'import yaml' 2>/dev/null || pip install --quiet pyyaml
+          bash tests/sbom-components.test.sh
 
       - name: Flatpak repair gate (flatpak-preinstall.service)
         # Relabel and repair run on a first boot, after a failed run or on a
@@ -517,6 +553,18 @@ jobs:
           fi
           echo "scrcpy v${ver}: SCRCPY_SHA256 matches upstream's signed SHA256SUMS.txt"
 
+      - name: The game-devices-udev pin is a tag with its own sha256
+        # Renovate proposes a new tag by changing the version line alone,
+        # and no pull request builds the image: such a pull request had
+        # every check green, and the first build of main after the merge
+        # stopped at the sha256 (review of 2026-12-14). A new tag with the
+        # old sha256 fails here; a pin that did change is compared with the
+        # archive at the tag's address, downloaded and never unpacked.
+        # See .github/scripts/game-devices-pin.sh, tests/game-devices-udev.test.sh.
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: bash .github/scripts/game-devices-pin.sh "$BASE"
+
       - name: Build inputs changed without the vm-test label?
         env:
           GH_TOKEN: ${{ github.token }}
@@ -542,6 +590,13 @@ jobs:
         # Killed, survived and broken verdicts on a throwaway repository, and
         # the system PATH first. See tests/mutation-check.test.sh.
         run: bash tests/mutation-check.test.sh
+
+      - name: The mutation workflow runs for every file a mutant breaks
+        # mutation.yml starts on pull requests by path: a guard outside its
+        # filter can be broken in a pull request that runs no mutant (the
+        # game-devices step, the gaming list and the layers' preset until
+        # 2026-12-14). See tests/mutation-filter.test.sh.
+        run: bash tests/mutation-filter.test.sh
 
       - name: Every mutant still applies
         # A guard that moved leaves its mutant without an anchor: caught here,

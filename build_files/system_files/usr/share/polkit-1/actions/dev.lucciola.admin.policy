@@ -331,7 +331,7 @@
 
   <action id="dev.lucciola.admin.gaming-native-on">
     <description>Install the native gaming layer</description>
-    <message>Authentication is required to install Steam, Lutris and RetroArch as system packages, with the host helpers, and Heroic, Bottles and the Proton tools as apps.</message>
+    <message>Authentication is required to install Steam, Lutris and RetroArch as system packages, with the host helpers and Input Remapper, whose service runs as root from every start of the system, and Heroic, Bottles and the Proton tools as apps.</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>

@@ -163,6 +163,9 @@ check "the ujust scheduler recipe goes through the dispatcher" bash -c "grep -q 
 python3 -I -m py_compile "$GUI" > "$T/out" 2>&1 && RC=0 || RC=$?
 check "system-gui compiles (rc $RC)" [ "$RC" = 0 ]
 check "system-gui uses the toolkit-free module" grep -q "/usr/share/lucciola/system" "$GUI"
+check "system-gui takes the Gaming variant and the buttons' states from the module, with no copy of its own" \
+  bash -c "! grep -qE 'get\(\"gaming-native\", \{\}\)|in \(\"(absent|installed)\"' '$GUI' && [ \"\$(grep -c 'ls.gaming_state(' '$GUI')\" = 1 ] &&
+           grep -q 'ls.FEATURE_INSTALL_STATES' '$GUI' && grep -q 'ls.FEATURE_REMOVE_STATES' '$GUI'"
 check "system-gui runs privileged actions through the helper only" bash -c "! grep -E 'pkexec\", *\"/usr/(bin|libexec/margine)' '$GUI' && grep -q 'pkexec' '$GUI'"
 check "no long dash in the window's strings" bash -c "! grep -q \$'\\u2014' '$GUI' && ! grep -q '\\\\u2014' '$GUI'"
 check "no terminal command in the window's strings" bash -c "! grep -E '\"[^\"]*(ujust |rpm-ostree |flatpak |systemctl |scxctl )[^\"]*\"' '$GUI' | grep -vE '^\s*#|\[\"|subprocess|argv|run\(' | grep -q ."

@@ -1,0 +1,10 @@
+# An i686 package off its x86_64 twin's version is a FAIL, exit 1: named
+# and passed, as until 2026-12-14, the build publishes an image whose
+# gaming layer rpm-ostree may refuse at "File exists", and the watch sees
+# nothing to rebuild.
+name = "layer-plan-skew-passes"
+file = ".github/scripts/layer-plan.sh"
+old = '''    echo "$mark: FAIL ${#skew[@]} i686 package(s) off their twin version (rpm-ostree may refuse the pair): $(printf '%s; ' "${skew[@]}" | sed 's/; $//')"
+    return 1'''
+new = '''    :'''
+must_fail = "bash tests/layer-resolve.test.sh"

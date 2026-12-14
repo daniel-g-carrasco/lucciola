@@ -1,0 +1,8 @@
+# Install refuses a list it cannot use before anything runs: going on
+# would layer nothing, or a line that is not a package name, and install
+# the Flatpak half of the variant.
+name = "gaming-native-install-without-list"
+file = "build_files/system_files/usr/libexec/lucciola/feature"
+old = '''  native_list || die "gaming-native install: $NATIVE_LIST_PROBLEM (a broken image?): nothing installed"'''
+new = '''  native_list || true'''
+must_fail = "bash tests/gaming-layer.test.sh"
