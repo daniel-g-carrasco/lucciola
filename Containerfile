@@ -42,8 +42,8 @@ ARG BASE_IMAGE=ghcr.io/ublue-os/silverblue-main:45
 # Noctalia Greeter's pinned tag and the sha256 of its archive: declared here,
 # before any FROM, so the stage that builds it and the step that installs it
 # read the same value (see the greeter-rpm stage).
-ARG NOCTALIA_GREETER_VERSION=1.7.1
-ARG NOCTALIA_GREETER_SHA256=79344d9629393ab3f4d605068eec94d2bfe8e12402618e1521f46111e27ff6ed
+ARG NOCTALIA_GREETER_VERSION=1.7.3
+ARG NOCTALIA_GREETER_SHA256=c62bb5879e9db264d3bc1a9e4b9224e49f2c14da53be44204a0dd2b119c0082a
 # xdg-desktop-portal-luminous's pinned tag and archive sha256, the same way
 # (see the luminous-rpm stage).
 ARG LUMINOUS_VERSION=0.1.21
@@ -53,11 +53,11 @@ ARG LUMINOUS_SHA256=d6df0ac024409de9e38f0890799b0ef3eaf71156692cc48fc0fe9059f79e
 # stage). Renovate proposes new tags from the "renovate:" lines
 # (.github/renovate.json5); the sha256 is set by hand.
 # renovate: depName=noctalia-dev/umbriel
-ARG UMBRIEL_VERSION=1.0.0
-ARG UMBRIEL_SHA256=d10ef32170a990f06137e2b6854f7990cacb3416b5141367c66a8478fa274e05
+ARG UMBRIEL_VERSION=1.1.0
+ARG UMBRIEL_SHA256=b1032404060f4c0d5e783ac0bf3acde70e0f49a2f67c85c3b998cdbad230d13c
 # renovate: depName=noctalia-dev/xdg-desktop-portal-umbriel
-ARG UMBRIEL_PORTAL_VERSION=1.0.0
-ARG UMBRIEL_PORTAL_SHA256=c0ed592a943da0d97f7f018dccb167138bcfcc277a28fac5f499cb48721c8877
+ARG UMBRIEL_PORTAL_VERSION=1.1.0
+ARG UMBRIEL_PORTAL_SHA256=931feba6639a48db81dead93861be5c0213dc373b9de1a27537c5f8c3338471e
 
 # ----- Build context: scripts that should NOT end up in the final image -----
 FROM scratch AS ctx

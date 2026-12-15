@@ -13,7 +13,7 @@ longer pushes the field to the left of everything else.
 37 more pixels between the name and the field, the room the lock screen needs
 there for its messages, so the two forms have one shape.
 
-Applied by lucciola/greeter/noctalia-greeter.spec to the v1.7.1 tag, after 0006.
+Applied by lucciola/greeter/noctalia-greeter.spec to the v1.7.3 tag, after 0006.
 A look of Lucciola's, not proposed upstream.
 
 diff --git a/src/greeter/greeter_surface.cpp b/src/greeter/greeter_surface.cpp

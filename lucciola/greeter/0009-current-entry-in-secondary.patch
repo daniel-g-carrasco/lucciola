@@ -9,7 +9,7 @@ current entry takes secondary instead (and the user menu's tint behind it),
 which stays readable with any palette that gives secondary a colour of its
 own; the entry under the pointer keeps its colours.
 
-Applied by lucciola/greeter/noctalia-greeter.spec to the v1.7.1 tag,
+Applied by lucciola/greeter/noctalia-greeter.spec to the v1.7.3 tag,
 after 0008.
 
 diff --git a/src/greeter/greeter_surface.cpp b/src/greeter/greeter_surface.cpp
