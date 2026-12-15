@@ -239,4 +239,10 @@ check "the scheduler page never asks scxctl for the status" bash -c "! grep -E '
 check "the old scheduler picker is gone, its launcher opens the page" \
   bash -c "[ ! -e '$SF/usr/libexec/margine/scheduler-picker' ] && grep -q 'system-gui --page hardware' '$SF/usr/share/applications/margine-scheduler.desktop'"
 
+# Two units rebuilt the CA trust store at the same moment on the Fedora
+# Remix base, and one failed on the other's files (2026-12-15): Universal
+# Blue's stands down where Fedora Atomic's exists.
+check "one CA trust rebuild at boot: bootc-update-ca-trust stands down for atomic-update-ca-trust" \
+  grep -qx 'ConditionPathExists=!/usr/lib/systemd/system/atomic-update-ca-trust.service' "$SF/usr/lib/systemd/system/bootc-update-ca-trust.service.d/10-lucciola-one-ca-trust.conf"
+
 [ "$fails" = 0 ] && echo "system: all checks passed" || { echo "system: $fails failed"; exit 1; }
