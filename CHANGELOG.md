@@ -24,6 +24,29 @@ stable release is cut.
   replaced liblerc 4.3.0 with 4.3.1 overnight, and the 32-bit 4.3.0 that
   Steam's libraries need against yesterday's image is no longer served.
 
+### Changed (2026-12-15, Umbriel 1.1.0)
+- **Umbriel 1.1.0, its portal 1.1.0 and the login screen 1.7.3.** What
+  changes for you:
+  - the spread overview shows a live strip of the workspaces: click one
+    to switch, drop a window's card on it to move the window there, also
+    to another screen; closing the overview focuses the highlighted
+    window, Escape keeps the one you had;
+  - switching workspaces with more than one monitor works again, and
+    named workspaces keep their order when a monitor goes away;
+  - fixes: no stall when closing windows with blur on, fullscreen windows
+    stay put when the focus moves to another screen, small X11 tool
+    windows stay with their parent, no crash when a window closes while
+    its keyboard layout is remembered;
+  - screen sharing can share a region of a screen;
+  - the login screen waits for the graphics cards named in
+    `WLR_DRM_DEVICES`.
+
+  Noctalia stays at 5.7.0, which works with Umbriel 1.1.0: Noctalia 5.8.0,
+  released with it, changes for Umbriel only the order of tabbed windows
+  in the taskbar, and Fedora has not published it yet. It follows as soon
+  as Fedora does. Lucciola's two colour patches to Umbriel and nine to the
+  login screen apply unchanged.
+
 ### Added (2026-12-14, native gaming layer)
 - **The native gaming layer brings more of what a gaming system has.**
   `ujust lucciola-gaming-native` (in Lucciola System: Gaming, with *Native
