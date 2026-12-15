@@ -53,10 +53,10 @@ ARG LUMINOUS_SHA256=d6df0ac024409de9e38f0890799b0ef3eaf71156692cc48fc0fe9059f79e
 # stage). Renovate proposes new tags from the "renovate:" lines
 # (.github/renovate.json5); the sha256 is set by hand.
 # renovate: depName=noctalia-dev/umbriel
-ARG UMBRIEL_VERSION=1.0.0
+ARG UMBRIEL_VERSION=1.1.0
 ARG UMBRIEL_SHA256=d10ef32170a990f06137e2b6854f7990cacb3416b5141367c66a8478fa274e05
 # renovate: depName=noctalia-dev/xdg-desktop-portal-umbriel
-ARG UMBRIEL_PORTAL_VERSION=1.0.0
+ARG UMBRIEL_PORTAL_VERSION=1.1.0
 ARG UMBRIEL_PORTAL_SHA256=c0ed592a943da0d97f7f018dccb167138bcfcc277a28fac5f499cb48721c8877
 
 # ----- Build context: scripts that should NOT end up in the final image -----
