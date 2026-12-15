@@ -217,16 +217,19 @@ done < <(ss -H -tlnu 2>/dev/null | awk '{print $1, $5}' | sort -u)
 firewall_res "$fw_def" /tmp/fw-zone.txt /tmp/fw-policy.txt /tmp/fw-open.txt
 
 # 8. Failed units: a failed unit of ours (margine-*, lucciola-*, mok-enroll*)
-#    fails the gate, others are reported.
+#    fails the gate, others are reported. Both lines carry the end of the
+#    unit's journal: on 2026-12-15 a base unit failed with nothing but its
+#    name in the log, and the cause took a rebuild to find.
 #    An empty list says so explicitly: no line at all would look the same as
 #    a check that never ran.
 if failed_list="$(systemctl list-units --failed --plain --no-legend 2>/dev/null)"; then
   mapfile -t failed < <(printf '%s\n' "$failed_list" | awk 'NF {print $1}')
   for u in "${failed[@]}"; do
+    why="$(journalctl -b -u "$u" --no-pager -o cat 2>/dev/null | tail -n 4 | tr '\n' ' ' | cut -c1-240)"
     if unit_is_ours "$u"; then
-      res failed-unit FAIL "$u: $(journalctl -b -u "$u" --no-pager -o cat 2>/dev/null | tail -n 4 | tr '\n' ' ' | cut -c1-240)"
+      res failed-unit FAIL "$u: $why"
     else
-      res failed-unit WARN "$u"
+      res failed-unit WARN "$u: $why"
     fi
   done
   [ "${#failed[@]}" -eq 0 ] && res failed-units PASS "no failed units"

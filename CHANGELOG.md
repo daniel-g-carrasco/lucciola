@@ -15,6 +15,10 @@ stable release is cut.
   not change, since its logos and wallpaper are its own. **Toolbox stays**:
   Lucciola now installs it itself, so `toolbox enter` and the toolboxes
   you have keep working.
+- On the new base the certificate store is rebuilt once at boot. It also
+  carries Fedora Atomic's own service for that, beside the one Universal
+  Blue enables, and on a first boot the two ran together and one failed;
+  Universal Blue's now stands down where Fedora Atomic's is present.
 - The image is rebuilt against today's Fedora updates. That makes a
   machine with the native gaming layer able to update again: Fedora
   replaced liblerc 4.3.0 with 4.3.1 overnight, and the 32-bit 4.3.0 that
