@@ -124,6 +124,11 @@ DECLARED_PKGS=(
   # Settings does not show. The vpnc plugin cannot come back: Fedora 45
   # retired it (NetworkManager 1.58 Obsoletes NetworkManager-vpnc{,-gnome}).
   NetworkManager-ssh-gnome sshpass nm-connection-editor
+  # Universal Blue's base became a Fedora Remix on 2026-12-15
+  # (ublue-os/main#3187), which leaves Toolbox out. The declaration's
+  # default toolbox (fedora-toolbox:45), update-all and the diagnostics
+  # use it, and users have toolboxes of their own.
+  toolbox
 )
 # margine-rocm-hip-runtime: provides the name `hipcc`, nothing else (see 1c).
 install_hip_stub() {

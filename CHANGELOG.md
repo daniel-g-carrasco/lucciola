@@ -7,6 +7,19 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Changed (2026-12-15, base image)
+- **Lucciola now builds on Universal Blue's new base, a Fedora Remix.**
+  Universal Blue moved its images from Fedora's own desktops to the Fedora
+  Remix ones (ublue-os/main#3187): generic logos instead of Fedora's, and
+  no Fedora wallpapers, browser presets or Toolbox. Lucciola's look does
+  not change, since its logos and wallpaper are its own. **Toolbox stays**:
+  Lucciola now installs it itself, so `toolbox enter` and the toolboxes
+  you have keep working.
+- The image is rebuilt against today's Fedora updates. That makes a
+  machine with the native gaming layer able to update again: Fedora
+  replaced liblerc 4.3.0 with 4.3.1 overnight, and the 32-bit 4.3.0 that
+  Steam's libraries need against yesterday's image is no longer served.
+
 ### Added (2026-12-14, native gaming layer)
 - **The native gaming layer brings more of what a gaming system has.**
   `ujust lucciola-gaming-native` (in Lucciola System: Gaming, with *Native
