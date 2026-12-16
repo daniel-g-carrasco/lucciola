@@ -7,6 +7,18 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Fixed (2026-12-16, Lucciola System)
+- **The state of a layer no longer changes at random.** The check of
+  what rpm-ostree was asked to install could count a requested package as
+  missing when the machine was busy: the Gaming row could say *Partial*
+  with the whole native variant requested, and *Remove* could leave some
+  of its packages behind. It also asked rpm-ostree once per package; it
+  now asks once.
+- **An update on a machine with layers takes the right path every
+  time.** The same fault could make the update miss that the machine has
+  layered packages and try `bootc upgrade`, which refuses them. It now
+  reads rpm-ostree's whole answer before deciding.
+
 ### Changed (2026-12-15, base image)
 - **Lucciola now builds on Universal Blue's new base, a Fedora Remix.**
   Universal Blue moved its images from Fedora's own desktops to the Fedora
