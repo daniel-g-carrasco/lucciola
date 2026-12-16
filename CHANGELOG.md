@@ -7,6 +7,14 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Changed (2026-12-16, builds)
+- **A Fedora update that breaks a layer is caught within hours, not a
+  day.** The check that every on-demand layer still installs against
+  :stable, and that starts a rebuild when one does not, was meant to run
+  every six hours; GitHub ran about one scheduled run in two, hours late,
+  and in December 16 to 24 hours apart. It now ticks every hour and runs
+  when no check has completed in the last five and a half hours.
+
 ### Changed (2026-12-15, base image)
 - **Lucciola now builds on Universal Blue's new base, a Fedora Remix.**
   Universal Blue moved its images from Fedora's own desktops to the Fedora

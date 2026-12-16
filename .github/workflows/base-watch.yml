@@ -37,11 +37,24 @@
 # repositories hold. At most two builds per image: when they do not cure
 # it, no more builds start and ntfy says so at every tick until :stable
 # resolves again.
+#
+# HOURLY TICKS, A SIX-HOUR WATCH (2026-12-16)
+#
+# GitHub ran the six-hourly schedule about one tick in two (58 runs from
+# 2026-11-13 to 2026-12-16 instead of ~133), late by two to five hours:
+# in December a gap of 16 to 24 hours was the rule, and on 2026-12-15 a
+# Fedora update (liblerc 4.3.1) kept machines with the gaming layer from
+# updating for most of a day before the watch saw it. So the schedule
+# ticks every hour, and the gate job lets the watch run only when no watch
+# has completed in the last five and a half hours (.github/scripts/
+# watch-due.sh): a tick GitHub drops is followed by another an hour later,
+# and a tick that is not due costs a few seconds. A manual run is always
+# due.
 name: Rebuild when the base image moves
 
 on:
   schedule:
-    - cron: '23 */6 * * *'
+    - cron: '23 * * * *'
   workflow_dispatch:
 
 permissions: {}
@@ -51,8 +64,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  gate:
+    name: Is a watch due?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      due: ${{ steps.due.outputs.due }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: The last completed watch, and whether this tick runs one
+        id: due
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          RUN_ID: ${{ github.run_id }}
+        run: echo "due=$(.github/scripts/watch-due.sh)" >> "$GITHUB_OUTPUT"
+
   watch:
     name: Compare base digest and layers, dispatch builds if needed
+    needs: gate
+    if: success() && needs.gate.outputs.due == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     permissions:
