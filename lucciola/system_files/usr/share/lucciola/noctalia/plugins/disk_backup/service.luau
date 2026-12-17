@@ -1,6 +1,6 @@
 --!nonstrict
 local common = require("./lib/common.luau")
-local tool = noctalia.expandPath("~/.local/bin/backup-disco")
+local tool = noctalia.expandPath("~/.local/bin/backup-disk")
 local actions = {start=true, stop=true, keep=true, eject=true, log=true}
 local reading, busy = nil, false
 
