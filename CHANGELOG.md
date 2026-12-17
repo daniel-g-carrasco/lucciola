@@ -7,9 +7,13 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Changed (2026-12-17, disk backup commands)
+- The Noctalia disk backup panel now calls `~/.local/bin/backup-disk` for
+  status and controls. Update the helper and user service together.
+
 ### Added (2026-12-17, disk backup indicator)
 - **An optional Noctalia plugin for encrypted disk backups**,
-  `lucciola/disk_backup`. It reads the state written by the `backup-disco`
+  `lucciola/disk_backup`. It reads the state written by the `backup-disk`
   script of home-organization-template: while a backup runs the bar shows
   the phase and the percentage, and the panel the files, the data and the
   time left; at rest it shows the last run (when, how long, data added).
