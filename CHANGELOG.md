@@ -7,6 +7,17 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Added (2026-12-17, disk backup indicator)
+- **An optional Noctalia plugin for encrypted disk backups**,
+  `lucciola/disk_backup`. It reads the state written by the `backup-disco`
+  script of home-organization-template: while a backup runs the bar shows
+  the phase and the percentage, and the panel the files, the data and the
+  time left; at rest it shows the last run (when, how long, data added).
+  The panel can start or stop a backup, keep the disk powered on at the
+  end, eject the disk and open the log. The indicator appears when the
+  disk is plugged in, a backup runs or the last one is too old. It is off
+  by default: `noctalia msg plugins enable lucciola/disk_backup`.
+
 ### Changed (2026-12-15, base image)
 - **Lucciola now builds on Universal Blue's new base, a Fedora Remix.**
   Universal Blue moved its images from Fedora's own desktops to the Fedora

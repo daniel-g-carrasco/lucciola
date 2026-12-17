@@ -1,0 +1,27 @@
+id = "lucciola/disk_backup"
+name = "Disk Backup"
+version = "1.1.0"
+plugin_api = 24
+author = "lucciola"
+license = "MIT"
+icon = "database"
+description = "Track and control encrypted home backups."
+tags = ["backup", "storage"]
+dependencies = ["systemd"]
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[widget]]
+id = "indicator"
+entry = "indicator.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 394
+height = 340
+placement = "attached"
+position = "auto"
+open_near_click = true
