@@ -373,7 +373,7 @@ jobs:
         if: success() && steps.boot.outputs.passed == 'true'
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
         with:
-          cosign-release: v3.1.6
+          cosign-release: v3.1.7
 
       # The image must carry a valid signature in the classic format, the
       # one devices verify (containers/image reads `sha256-<digest>.sig`,
