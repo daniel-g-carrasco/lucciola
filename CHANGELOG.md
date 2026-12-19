@@ -7,6 +7,16 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Fixed (2026-12-19, Umbriel)
+- **"Show in folder" in Zen and Firefox brings Files forward.** When a Files
+  window already had that folder open, perhaps off screen or on another
+  workspace, the click only marked it as urgent and nothing seemed to
+  happen: these browsers do not pass on the permission to take the focus.
+  Umbriel now honours Files' requests. This holds for every request, so a
+  script that opens a folder brings Files forward too; to turn it off, put
+  the same window rule with `focus_on_activate = false` in
+  `~/.config/umbriel/lucciola.toml`.
+
 ### Fixed (2026-12-16, Lucciola System)
 - **The state of a layer no longer changes at random.** The check of
   what rpm-ostree was asked to install could count a requested package as
