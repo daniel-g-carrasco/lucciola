@@ -43,6 +43,7 @@ on:
       - 'lucciola/build.sh'
       - 'lucciola/system_files/usr/lib/firewalld/**'
       - 'lucciola/system_files/usr/libexec/**'
+      - 'lucciola/system_files/usr/share/lucciola/umbriel/**'
       - 'tools/content-editor/**'
 
 permissions:
