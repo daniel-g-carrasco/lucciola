@@ -2,7 +2,7 @@
 # Do the on-demand layers still resolve against the published image, and
 # should a build start because one does not?
 #
-#   usage: layer-watch.sh <image-ref>        (base-watch.yml, every six hours)
+#   usage: layer-watch.sh <image-ref>        (base-watch.yml, about every six hours)
 #   env:   LAYERS        the layers to check (default: gaming-native developer phone,
 #                        the ones build.yml checks)
 #          MAX_TRIES     builds after the image before giving up (default 2)
@@ -50,7 +50,7 @@
 #   - otherwise the builds did not cure it (Fedora halfway through a push,
 #     a package that is really broken, a build red for another reason):
 #     stuck, no build, and the workflow sends the ntfy notification at
-#     every tick until the image resolves again. That is the bound on the
+#     every watch until the image resolves again. That is the bound on the
 #     loop: at most MAX_TRIES builds for one image, then a person.
 set -euo pipefail
 

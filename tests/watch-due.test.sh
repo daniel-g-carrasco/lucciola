@@ -58,8 +58,12 @@ due schedule;  check "a run that cannot be read: due" [ "$ANSWER" = true ]
 LIST_FAILS=1 due schedule; check "the runs cannot be listed: due" [ "$ANSWER" = true ]
 
 check "base-watch.yml ticks every hour" grep -qx "    - cron: '23 \* \* \* \*'" "$WF"
-check "  and its watch job waits for the gate's answer" \
-  bash -c 'grep -A3 "^  watch:" "$1" | grep -q "needs: gate" && grep -A4 "^  watch:" "$1" | grep -qF "if: success() && needs.gate.outputs.due == '"'"'true'"'"'"' _ "$WF"
+check "  and its watch job waits for the gate, and only a plain false skips it" \
+  bash -c 'grep -A3 "^  watch:" "$1" | grep -q "needs: gate" && grep -A4 "^  watch:" "$1" | grep -qF "if: \${{ !cancelled() && needs.gate.outputs.due != '"'"'false'"'"' }}"' _ "$WF"
+# The gate's own line, run where watch-due.sh is missing: the answer is due.
+line="$(sed -n 's/^ *\(due="$(.*\)$/\1/p' "$WF")"
+check "  a gate whose script breaks answers due" \
+  bash -c 'cd "$1" && eval "$2" 2>/dev/null; [ -n "$2" ] && [ "$due" = true ]' _ "$T" "$line"
 check "  the gate looks for the watch job by the name it has" \
   bash -c 'grep -q "^    name: Compare base digest and layers" "$1" && grep -q "startswith(\"Compare base digest\")" "$2"' _ "$WF" "$DUE"
 

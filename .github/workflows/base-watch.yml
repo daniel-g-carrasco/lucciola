@@ -9,13 +9,13 @@
 # week. A base update should trigger a build, so the image is never
 # behind.
 #
-# Every six hours: read the digest of the base the Containerfile names,
+# About every six hours: read the digest of the base the Containerfile names,
 # compare it with the base digest recorded in the last image the
 # pipeline produced (:candidate carries org.opencontainers.image.base.
 # digest since #358), and if they differ dispatch build.yml (Margine also
 # dispatched its :lts build here). build.yml has cancel-in-progress
 # concurrency, so a dispatch while a build is running would kill it: skip
-# when one is already queued or running and let the next tick catch up. The
+# when one is already queued or running and let the next watch catch up. The
 # dispatched build goes through smoke-boot like any other (its
 # workflow_run trigger has no event filter), so promotion stays gated.
 #
@@ -29,13 +29,13 @@
 # libcurl-8.21.0-13 the i686 build of -12, the twin of the x86_64 libcurl
 # in :stable, was gone, and every machine with the native gaming layer
 # stopped updating (rpm-ostree could not depsolve the layer), as did
-# `ujust lucciola-gaming-native` on a new machine. So each tick also runs
+# `ujust lucciola-gaming-native` on a new machine. So each watch also runs
 # layer-resolve.sh against :stable for the layers build.yml checks
 # (gaming-native, developer, phone; .github/scripts/layer-watch.sh) and
 # dispatches build.yml, under the same rule as a base move, when one no
 # longer resolves: the build brings the image's packages to what the
 # repositories hold. At most two builds per image: when they do not cure
-# it, no more builds start and ntfy says so at every tick until :stable
+# it, no more builds start and ntfy says so at every watch until :stable
 # resolves again.
 #
 # HOURLY TICKS, A SIX-HOUR WATCH (2026-12-16)
@@ -49,7 +49,8 @@
 # has completed in the last five and a half hours (.github/scripts/
 # watch-due.sh): a tick GitHub drops is followed by another an hour later,
 # and a tick that is not due costs a few seconds. A manual run is always
-# due.
+# due, and so is a tick whose gate gives no answer: only a plain "false"
+# skips the watch.
 name: Rebuild when the base image moves
 
 on:
@@ -84,12 +85,14 @@ jobs:
           GH_REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
           RUN_ID: ${{ github.run_id }}
-        run: echo "due=$(.github/scripts/watch-due.sh)" >> "$GITHUB_OUTPUT"
+        run: |
+          due="$(.github/scripts/watch-due.sh)" || due=true
+          echo "due=$due" >> "$GITHUB_OUTPUT"
 
   watch:
     name: Compare base digest and layers, dispatch builds if needed
     needs: gate
-    if: success() && needs.gate.outputs.due == 'true'
+    if: ${{ !cancelled() && needs.gate.outputs.due != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 150
     permissions:
@@ -168,11 +171,11 @@ jobs:
           fi
           for wf in build.yml; do
             # cancel-in-progress on build.yml: never dispatch on top of a
-            # live run, the next tick (6h) retries.
+            # live run, the next watch (about 6h) retries.
             BUSY="$(gh run list --workflow "$wf" --branch main --status in_progress --json databaseId --jq 'length')"
             QUEUED="$(gh run list --workflow "$wf" --branch main --status queued --json databaseId --jq 'length')"
             if [ "$BUSY" != "0" ] || [ "$QUEUED" != "0" ]; then
-              echo "::notice::$wf already running or queued; not dispatching for $WHY. Next tick retries."
+              echo "::notice::$wf already running or queued; not dispatching for $WHY. The next watch retries."
               continue
             fi
             gh workflow run "$wf" --ref main
