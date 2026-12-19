@@ -28,6 +28,7 @@ on:
       - '.github/smoke/**'
       - '.github/workflows/mutation.yml'
       - '.github/workflows/build.yml'
+      - '.github/workflows/base-watch.yml'
       - '.github/workflows/build-fedora-kernel.yml'
       - 'build_files/00-common.sh'
       - 'build_files/sbom-required-components.txt'
