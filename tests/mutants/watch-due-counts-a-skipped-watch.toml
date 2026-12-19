@@ -1,0 +1,8 @@
+# The gate of base-watch.yml counting any watch job in the window, skipped
+# or failed, as a watch done: hourly ticks would then only ever see the
+# previous tick's skipped watch, and never watch again.
+name = "watch-due-counts-a-skipped-watch"
+file = ".github/scripts/watch-due.sh"
+old = '''  if grep -qx success <<<"$jobs"; then'''
+new = '''  if grep -q . <<<"$jobs"; then'''
+must_fail = "bash tests/watch-due.test.sh"

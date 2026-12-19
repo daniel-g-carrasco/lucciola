@@ -303,6 +303,12 @@ jobs:
         # a failed pull or GitHub not answering start nothing. See
         # tests/layer-watch.test.sh.
         run: bash tests/layer-watch.test.sh
+      - name: Base watch ticks hourly and watches when one is due
+        # .github/scripts/watch-due.sh, the gate of base-watch.yml, on a fake
+        # gh: a manual run is due; a tick is due when no other run of the
+        # last 330 minutes has a watch that succeeded, and when GitHub cannot
+        # be read. See tests/watch-due.test.sh.
+        run: bash tests/watch-due.test.sh
 
       - name: Stale LD_PRELOAD guard
         # The user environment generator drops LD_PRELOAD entries whose
