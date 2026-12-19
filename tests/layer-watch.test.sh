@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# layer-watch.sh (base-watch.yml, every six hours) on a fake podman, gh and
+# layer-watch.sh (base-watch.yml, about every six hours) on a fake podman, gh and
 # layer-resolve: the majority of up to three looks decides a layer (each
 # look may land on another mirror, and the mirrors disagree while a push
 # propagates); a build starts only when a layer fails, no build is queued

@@ -53,8 +53,9 @@ on:
     types: [completed]
     branches: [main]
   schedule:
-    # 02:13, 08:13, 14:13, 20:13 UTC: about two hours after each base-watch
-    # tick (:23 every six hours), when a build it started has been promoted.
+    # 02:13, 08:13, 14:13, 20:13 UTC: a fallback. The reserve follows every
+    # smoke-boot run (workflow_run above); base-watch's watch has had no
+    # fixed hours since 2026-12-16 (hourly ticks, a watch when one is due).
     - cron: '13 2-23/6 * * *'
   workflow_dispatch:
 
