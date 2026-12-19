@@ -269,6 +269,16 @@ jobs:
         env:
           GAMING_LAYER_ROOT_REQUIRED: "1"
         run: bash tests/gaming-layer.test.sh
+      - name: The update takes rpm-ostree on a layered machine
+        # /usr/libexec/margine/system-update on a fake rpm-ostree and bootc:
+        # layered packages take rpm-ostree upgrade (bootc refuses them),
+        # also when rpm-ostree writes more than a pipe holds after the line
+        # that decides (until 2026-12-16 a pipe into grep -q under pipefail,
+        # which SIGPIPE can fail). Runs as root (sudo on the runner): here a
+        # skip is a failure. See tests/system-update.test.sh.
+        env:
+          SYSTEM_UPDATE_ROOT_REQUIRED: "1"
+        run: bash tests/system-update.test.sh
       - name: The resolve check reads dnf's table (requests left out, i686 twins)
         # .github/scripts/layer-plan.sh on tables written in the test: a
         # request the transaction leaves out is named, name.arch included;
@@ -293,6 +303,12 @@ jobs:
         # a failed pull or GitHub not answering start nothing. See
         # tests/layer-watch.test.sh.
         run: bash tests/layer-watch.test.sh
+      - name: Base watch ticks hourly and watches when one is due
+        # .github/scripts/watch-due.sh, the gate of base-watch.yml, on a fake
+        # gh: a manual run is due; a tick is due when no other run of the
+        # last 330 minutes has a watch that succeeded, and when GitHub cannot
+        # be read. See tests/watch-due.test.sh.
+        run: bash tests/watch-due.test.sh
 
       - name: Stale LD_PRELOAD guard
         # The user environment generator drops LD_PRELOAD entries whose

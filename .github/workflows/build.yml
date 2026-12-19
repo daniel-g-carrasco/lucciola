@@ -57,6 +57,7 @@ on:
       # this build (the last step of the Containerfile).
       - '.github/workflows/base-watch.yml'
       - '.github/scripts/layer-watch.sh'
+      - '.github/scripts/watch-due.sh'
       - '.github/workflows/build-fedora-kernel.yml'
       - '.github/workflows/build-retry.yml'
       - '.github/workflows/check-upstreams.yml'

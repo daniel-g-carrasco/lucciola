@@ -199,6 +199,15 @@ bad = [f"{key}: {act(key) if key in k else 'unbound'}" for key, a in want.items(
 sys.exit("; ".join(bad) if bad else 0)
 PY
 check "the validator (set -u) reads XDG_CURRENT_DESKTOP only with a default: the smoke boot runs it without one" bash -c "! grep -nE '\\\$\\{XDG_CURRENT_DESKTOP(,,|\\})' '$ROOT/build_files/40-spec-scripts/scripts/validate-margine-system'"
+check "umbriel: Files comes forward when it asks (a browser's Show in folder on an open window), and no rule opens the focus to every application" python3 - "$UMB" <<'PY'
+import re, sys, tomllib
+c = tomllib.load(open(sys.argv[1], "rb"))
+hit = lambda app: [r for r in c["window_rule"] if r.get("focus_on_activate") and re.search(r["match"].get("app_id", ""), app)]
+if not hit("org.gnome.Nautilus"):
+    sys.exit("no rule lets Files come forward")
+if hit("org.gnome.NautilusPreviewer") or hit("an.unknown.App") or c.get("general", {}).get("focus_on_activate"):
+    sys.exit("the focus is open to more than Files")
+PY
 check "umbriel: no path of a personal folder in the shipped configuration" bash -c "! grep -qE '/var/home|/home/|lucciola-personal' '$UMB'"
 check "session-start no longer seeds named workspaces" bash -c "! grep -qE '^workspace \"[12]\"' '$ROOT/lucciola/system_files/usr/libexec/lucciola/session-start'"
 check "the Desktop folder is not the home (Flatpak would share the whole home)" grep -q 'DESKTOP: "\$HOME/scratch/desktop"' "$ROOT/build_files/40-spec-scripts/declarations/margine-atomic.yaml"

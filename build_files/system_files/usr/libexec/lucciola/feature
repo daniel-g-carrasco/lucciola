@@ -105,21 +105,29 @@ need_root() { [[ $EUID -eq 0 ]] || die "$1: run as root (through /usr/libexec/lu
 say() { echo "+ $*"; "$@"; }
 
 # The packages rpm-ostree was asked to layer, one per line (empty when it
-# cannot be read: then nothing counts as pending).
+# cannot be read: then nothing counts as pending). Read once per run (a
+# status loads it before anything, see the end of this file); every verb is
+# a run of its own, so an install never answers from what was requested
+# before it.
 REQUESTED=""
-requested() {
-  if [[ -z "$REQUESTED" ]]; then
-    REQUESTED="$(rpm-ostree status --json 2>/dev/null | python3 -c '
+load_requested() {
+  [[ -z "$REQUESTED" ]] || return 0
+  REQUESTED="$(rpm-ostree status --json 2>/dev/null | python3 -c '
 import json, sys
 try:
     print("\n".join(json.load(sys.stdin)["deployments"][0].get("requested-packages", [])))
 except Exception:
     pass' 2>/dev/null || true)"
-    REQUESTED="${REQUESTED:-$'\n'}"
-  fi
-  printf '%s\n' "$REQUESTED"
+  REQUESTED="${REQUESTED:-$'\n'}"
 }
-is_requested() { requested | grep -qx -- "$1"; }
+# A here-string, not a pipe into grep -q (as until 2026-12-16): grep -q
+# leaves at the first match, the writer can still be writing and dies of
+# SIGPIPE (141), and under pipefail the pipeline then fails although grep matched. A
+# requested package counted as not requested, at random: the Gaming row
+# said Partial with the whole list requested, and Remove left packages
+# behind (tests/gaming-layer.test.sh, 2026-12-16: 72 of 80 runs in
+# parallel failed).
+is_requested() { load_requested; grep -qxF -- "$1" <<<"$REQUESTED"; }
 is_installed() { rpm -q "$1" >/dev/null 2>&1; }
 has_flatpak() { flatpak info --system "$1" >/dev/null 2>&1; }
 layered_of() {  # the arguments that are layered right now
@@ -605,6 +613,9 @@ naked_remove() { profile_remove; }
 ALL=(gaming gaming-native ai devmode vscode devtools docker tailscale vm sunshine phone slim naked)
 
 name="${1:-}"; action="${2:-}"
+# A status reads the requests here, in this shell: the status functions
+# ask through $(rpm_state ...), whose subshells would each read them again.
+[[ "$action" != status ]] || load_requested
 if [[ "$name" == all && "$action" == status ]]; then
   for f in "${ALL[@]}"; do echo "[$f]"; "${f//-/_}_status"; done
   exit 0

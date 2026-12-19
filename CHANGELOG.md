@@ -7,6 +7,36 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Fixed (2026-12-19, Umbriel)
+- **"Show in folder" in Zen and Firefox brings Files forward.** When a Files
+  window already had that folder open, perhaps off screen or on another
+  workspace, the click only marked it as urgent and nothing seemed to
+  happen: these browsers do not pass on the permission to take the focus.
+  Umbriel now honours Files' requests. This holds for every request, so a
+  script that opens a folder brings Files forward too; to turn it off, put
+  the same window rule with `focus_on_activate = false` in
+  `~/.config/umbriel/lucciola.toml`.
+
+### Fixed (2026-12-16, Lucciola System)
+- **The state of a layer no longer changes at random.** The check of
+  what rpm-ostree was asked to install could count a requested package as
+  missing when the machine was busy: the Gaming row could say *Partial*
+  with the whole native variant requested, and *Remove* could leave some
+  of its packages behind. It also asked rpm-ostree once per package; it
+  now asks once.
+- **An update on a machine with layers takes the right path every
+  time.** The same fault could make the update miss that the machine has
+  layered packages and try `bootc upgrade`, which refuses them. It now
+  reads rpm-ostree's whole answer before deciding.
+
+### Changed (2026-12-16, builds)
+- **A Fedora update that breaks a layer is caught within hours, not a
+  day.** The check that every on-demand layer still installs against
+  :stable, and that starts a rebuild when one does not, was meant to run
+  every six hours; GitHub ran about one scheduled run in two, hours late,
+  and in December 16 to 24 hours apart. It now ticks every hour and runs
+  when no check has completed in the last five and a half hours.
+
 ### Changed (2026-12-17, disk backup commands)
 - The Noctalia disk backup panel now calls `~/.local/bin/backup-disk` for
   status and controls. Update the helper and user service together.
