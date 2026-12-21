@@ -704,6 +704,9 @@ jobs:
         # image before chunking. See tests/package-removal-guard.test.sh.
         run: bash tests/package-removal-guard.test.sh
 
+      - name: KVM CPU and kernel panic handling for smoke and upgrade tests
+        run: bash tests/qemu-cpu.test.sh
+
       - name: The weekly upgrade matrix
         # The cells upgrade-matrix.py prints (dispatch inputs, the weekly
         # starting points, steam only once :stable is promoted) and the
