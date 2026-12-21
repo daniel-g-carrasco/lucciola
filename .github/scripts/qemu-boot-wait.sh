@@ -22,7 +22,7 @@ KERNEL="" INITRD="" APPEND=""
 # greetd is Lucciola's display manager (gdm stays for the live ISO and as
 # greetd's fallback); graphical.target is the marker that matters.
 OK_REGEX='Started.*(greetd|gdm)\.service|Reached target graphical\.target|(margine|lucciola) login:'
-FAIL_REGEX=""
+FAIL_REGEX='Kernel panic - not syncing:'
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --disk)   MODE=disk;  IMAGE="$2"; shift 2 ;;
@@ -30,7 +30,7 @@ while [[ $# -gt 0 ]]; do
     --log)    LOG="$2"; shift 2 ;;
     --timeout) TIMEOUT="$2"; shift 2 ;;
     --ok-regex) OK_REGEX="$2"; shift 2 ;;
-    --fail-regex) FAIL_REGEX="$2"; shift 2 ;;
+    --fail-regex) [[ -z "$2" ]] || FAIL_REGEX+="|$2"; shift 2 ;;
     --mem) MEM="$2"; shift 2 ;;
     --kernel) KERNEL="$2"; shift 2 ;;
     --initrd) INITRD="$2"; shift 2 ;;
@@ -48,8 +48,7 @@ while [[ $# -gt 0 ]]; do
     # are measured on a normal boot path); without a TPM it starts the OS
     # directly, which is why plain smoke boots never showed it. The entry
     # lands in this VM's variable store, so the second boot goes shim ->
-    # GRUB -> kernel like a real first boot. A panic loop still ends in
-    # the overall timeout.
+    # GRUB -> kernel like a real first boot. A panic fails immediately.
     --allow-reboot) ALLOW_REBOOT=1; shift ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
@@ -122,9 +121,8 @@ fi
 REBOOT_ARGS=(-no-reboot)
 if (( ALLOW_REBOOT )); then REBOOT_ARGS=(); fi
 rm -f qemu.pid "$LOG"
-qemu-system-x86_64 \
-  -enable-kvm \
-  -m "$MEM" -smp 4 \
+"$(dirname "${BASH_SOURCE[0]}")/qemu-kvm.sh" \
+  -m "$MEM" \
   -machine "$MACHINE" \
   "${SB_ARGS[@]}" \
   "${TPM_ARGS[@]}" \
@@ -159,6 +157,13 @@ DEV_RESULT=""
 PHONE_RESULT=""
 GUI_DEADLINE=0
 for (( i = 1; i <= TIMEOUT; i++ )); do
+  if [[ -f "$LOG" ]] && grep -qE -- "$FAIL_REGEX" "$LOG"; then
+    echo "✗ Failure marker on serial console:"
+    grep -Em3 -- "$FAIL_REGEX" "$LOG"
+    tail -120 "$LOG"
+    emit "passed=false"
+    exit 1
+  fi
   if [[ -z "$BOOT_OK" && -f "$LOG" ]] && grep -qE "$OK_REGEX" "$LOG"; then
     echo "✓ Boot reached usable state at second $i"
     emit "passed=true"
@@ -176,13 +181,6 @@ for (( i = 1; i <= TIMEOUT; i++ )); do
     else
       break
     fi
-  fi
-  if [[ -n "$FAIL_REGEX" && -f "$LOG" ]] && grep -qE "$FAIL_REGEX" "$LOG"; then
-    echo "✗ Failure marker on serial console:"
-    grep -E "$FAIL_REGEX" "$LOG" | head -3
-    tail -120 "$LOG"
-    emit "passed=false"
-    exit 1
   fi
   if [[ -n "$BOOT_OK" ]] && (( GUI_WATCH )); then
     # Independent verdicts share one window: the Layer C GUI probe, the

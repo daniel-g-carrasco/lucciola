@@ -32,6 +32,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 PROMPT = "MPROMPT> "
 # What the guest shell sends besides text: CSI sequences (colours, bracketed
@@ -147,6 +148,8 @@ class Serial:
             self.log.write(text)
             self.log.flush()
             self.buf = ESCAPES.sub("", self.buf + text)
+            if "Kernel panic - not syncing:" in self.buf:
+                raise SystemExit("MARGINE-UPGRADE: FAIL kernel panic, see the serial log")
             if len(self.buf) > 400000:
                 self.buf = self.buf[-200000:]
         return None
@@ -174,7 +177,7 @@ def start_vm(disk, sb_vars, mem, serial_path):
     tpmdir = tempfile.mkdtemp(prefix="swtpm-")
     subprocess.run(["swtpm", "socket", "--tpm2", "--terminate", "--tpmstate", f"dir={tpmdir}",
                     "--ctrl", f"type=unixio,path={tpmdir}/sock", "--daemon"], check=True)
-    cmd = ["qemu-system-x86_64", "-enable-kvm", "-m", str(mem), "-smp", "4",
+    cmd = [str(Path(__file__).resolve().with_name("qemu-kvm.sh")), "-m", str(mem),
            "-machine", "q35,smm=on,kernel-irqchip=split",
            "-global", "driver=cfi.pflash01,property=secure,value=on",
            "-chardev", f"socket,id=chrtpm,path={tpmdir}/sock", "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
