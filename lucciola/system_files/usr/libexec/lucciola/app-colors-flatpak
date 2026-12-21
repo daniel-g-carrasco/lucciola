@@ -33,7 +33,7 @@ ensure_import() {  # ensure_import CSS-FILE IMPORTED-NAME: the import first, onc
   local css=$1 name=$2 line tmp
   line="@import url(\"$name\");"
   touch "$css"
-  [[ "$(head -n 1 "$css")" == "$line" ]] && ! tail -n +2 "$css" | grep -qF "$name" && return 0
+  [[ "$(head -n 1 "$css")" == "$line" ]] && ! tail -n +2 "$css" | grep -F "$name" >/dev/null && return 0
   tmp="$css.tmp.$$"
   { printf '%s\n' "$line"; grep -vF "$name" "$css" || true; } > "$tmp"
   mv -f "$tmp" "$css"

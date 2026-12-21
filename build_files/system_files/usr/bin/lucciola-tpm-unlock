@@ -185,7 +185,7 @@ candidate_backs_root() {
   cand="$1"
   rh="$(root_handle)"
   [ -n "$rh" ] || return 1
-  lsblk -prno NAME "$rh" -s 2>/dev/null | grep -qxF "$cand"
+  lsblk -prno NAME "$rh" -s 2>/dev/null | grep -xF "$cand" >/dev/null
 }
 
 detect_luks() {

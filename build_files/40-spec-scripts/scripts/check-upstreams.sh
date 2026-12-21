@@ -13,7 +13,7 @@
 set -euo pipefail
 
 # Resolve repo root (works from anywhere)
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 # CHECK_UPSTREAMS_DOC: another document, for tests/check-upstreams.test.sh.
 DOC="${CHECK_UPSTREAMS_DOC:-${REPO_ROOT}/docs/upstream-inspirations.md}"
 

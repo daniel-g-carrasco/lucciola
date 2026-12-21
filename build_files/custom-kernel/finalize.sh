@@ -144,7 +144,7 @@ for kver_dir in "$MODULES_DIR"/*/; do
               usr/lib64/plymouth/script.so usr/lib64/plymouth/label-freetype.so; do
     grep -q " ${want}\$" <<<"$ird" || { err "the initramfs for $k lacks $want"; exit 1; }
   done
-  lsinitrd -f etc/plymouth/plymouthd.conf "${kver_dir}initramfs.img" 2>/dev/null | grep -qx 'DeviceScale=1' \
+  lsinitrd -f etc/plymouth/plymouthd.conf "${kver_dir}initramfs.img" 2>/dev/null | grep -x 'DeviceScale=1' >/dev/null \
     || { err "the initramfs for $k has no DeviceScale=1 in plymouthd.conf"; exit 1; }
   log "Wrote ${kver_dir}initramfs.img ($(du -h "${kver_dir}initramfs.img" | cut -f1), Plymouth theme lucciola)"
 done

@@ -55,7 +55,7 @@ fi
 # Only extra-data apps get auto-excluded: their vendor download is the
 # known no-timeout hang. Anything else timing out is likely a transient
 # network problem where masking would be wrong.
-if ! flatpak info -m "$culprit" 2>/dev/null | grep -q '^\[Extra Data\]'; then
+if ! flatpak info -m "$culprit" 2>/dev/null | grep '^\[Extra Data\]' >/dev/null; then
   log "$UNIT hung around '$culprit', which is not an extra-data app; not masking (transient network?)."
   exit 0
 fi
@@ -79,7 +79,7 @@ if [ "$count" -lt "$STRIKE_LIMIT" ]; then
   exit 0
 fi
 
-if flatpak mask "$culprit" >/dev/null 2>&1 || flatpak mask 2>/dev/null | grep -q "$culprit"; then
+if flatpak mask "$culprit" >/dev/null 2>&1 || flatpak mask 2>/dev/null | grep -Fx -- "$culprit" >/dev/null; then
   if ! grep -q "^$culprit " "$BLOCKED" 2>/dev/null; then
     echo "$culprit $(date -u +%Y-%m-%dT%H:%M:%SZ) vendor-download-hang" >> "$BLOCKED"
     chmod 0644 "$BLOCKED"

@@ -1539,10 +1539,8 @@ lucciola-devmode ACTION="install":
 # Install/reinstall Koofr Desktop (native, rootless, autostart hidden).
 # Spola (ujust install-spola) replaced it; this stays for whoever still
 # needs the vendor client, and for `ujust install-koofr remove` after a
-# migration. Its tray icon may not work: Koofr re-announces the icon every
-# second, Noctalia rebuilds the tray each time and hover and clicks stop
-# working (noctalia-dev/noctalia#4537), and since 2026-10-18 the image
-# carries neither the shim that worked around it nor libappindicator-gtk3.
+# migration. Noctalia fixed tray clicks during icon updates in
+# 7756d21 (noctalia-dev/noctalia#4537). The old shim is gone.
 # `ujust install-koofr launchers` only rewrites the menu and autostart
 # entries of an existing install (e.g. to drop the old tray shim).
 [group('Apps')]
@@ -1707,9 +1705,8 @@ lucciola-sunshine:
     Sunshine is the host side of Moonlight game streaming. This sets it up
     the atomic-friendly way (no rpm-ostree layering):
       1. installs the Flatpak  dev.lizardbyte.app.Sunshine  (Flathub)
-      2. enables uinput + a udev rule, so Sunshine can create the virtual
-         gamepad/keyboard/mouse for the remote client
-      3. grants the Flatpak device access + runs its bundled setup helper
+      2. loads UHID for gamepads and uses the existing input rules
+      3. links the optional user service from the Flatpak
       4. opens the Sunshine firewall ports (47984-48010, TCP + UDP) on
          trusted networks (ujust lucciola-network trust); on a public
          network nothing reaches this PC
@@ -1725,15 +1722,12 @@ lucciola-sunshine:
     case "$ans" in [yY]|[yY][eE][sS]) ;; *) echo "Aborted."; exit 0 ;; esac
     echo; echo "== Flatpak, virtual input and firewall (system part) =="
     sudo /usr/libexec/lucciola/admin sunshine-on
-    echo; echo "== Granting Flatpak device access + running its setup helper =="
-    flatpak override --user --device=all dev.lizardbyte.app.Sunshine || true
-    # The Flatpak ships a helper that wires udev + a user service; best-effort.
-    flatpak run --command=additional-install.sh dev.lizardbyte.app.Sunshine || true
+    /usr/libexec/lucciola/feature sunshine setup-user
     echo
     cat <<'EOF'
     == Done ==
     Next steps:
-      1. Log out and back in once (so the uinput udev access applies).
+      1. Check that the network is trusted.
       2. Launch Sunshine from the launcher.
       3. Open the web UI at  https://localhost:47990  to set a username and
          password and pair your Moonlight client.
@@ -1741,13 +1735,13 @@ lucciola-sunshine:
     Roll back with:  ujust lucciola-sunshine-remove
     EOF
 
-# Undo lucciola-sunshine (Flatpak + uinput rule + firewall ports).
+# Undo lucciola-sunshine (Flatpak + gamepad module setting + firewall ports).
 [group('Gaming')]
 lucciola-sunshine-remove:
     #!/usr/bin/bash
     set -euo pipefail
     echo "Removing Sunshine..."
-    flatpak run --command=additional-uninstall.sh dev.lizardbyte.app.Sunshine || true
+    /usr/libexec/lucciola/feature sunshine remove-user
     sudo /usr/libexec/lucciola/admin sunshine-off
     echo "Done. (uinput stays enabled, which is harmless.)"
 

@@ -1,0 +1,5 @@
+name = "sunshine-missing-gamepad"
+file = "build_files/system_files/usr/libexec/lucciola/feature"
+old = '''elif [[ ! -c /dev/uhid || ! -w /dev/uhid ]]; then'''
+new = '''elif false; then'''
+must_fail = "bash tests/maintenance.test.sh"

@@ -60,11 +60,14 @@ warn() { printf '  \033[33m!\033[0m WARN: %s\n' "$1"; WARN=$((WARN+1)); }
 info() { printf '  %s\n' "$1"; }
 hdr()  { printf '\n\033[1m== %s ==\033[0m\n' "$1"; }
 
-if [[ $(id -u) -eq 0 ]]; then
-  SUDO=()
-else
-  SUDO=(sudo)
-  echo "Running as $USER — privileged checks will use sudo (one prompt)."
+# Use the host tools even when invoked from a Homebrew shell. In
+# particular, foreign GLib builds can ignore the host dconf database.
+export PATH="/usr/sbin:/usr/bin:$PATH"
+
+# Universal Blue removed its extra trust rebuild in main#3190.
+if [[ -f /usr/lib/systemd/system/atomic-update-ca-trust.service &&
+      -f /usr/lib/systemd/system/bootc-update-ca-trust.service ]]; then
+  bad "both Atomic and bootc CA rebuild units are present, review their ordering"
 fi
 
 # Expected values — canonical Margine state.
@@ -214,26 +217,25 @@ kernel_expected "$KVER" \
   && ok "running kernel is $EXPECTED_KERNEL_DESC" \
   || bad "running kernel $KVER is not $EXPECTED_KERNEL_DESC (rebooted after a kernel switch? ujust lucciola-kernel)"
 
-if command -v bootc >/dev/null; then
-  BOOTED_IMAGE=$("${SUDO[@]}" bootc status --json 2>/dev/null | python3 -c '
+# rpm-ostree exposes the booted image to the user even with layers or
+# a staged update. Keep bootc as a fallback for privileged image tests.
+BOOTED_IMAGE=$(rpm-ostree status --json 2>/dev/null | python3 -c '
 import json, sys
-data = json.load(sys.stdin)
-img = data.get("status", {}).get("booted", {}).get("image", {}).get("image", {}).get("image", "")
-print(img)
+booted = next(d for d in json.load(sys.stdin)["deployments"] if d.get("booted"))
+print(booted.get("container-image-reference", "").split("://")[-1])
 ' 2>/dev/null)
-  info "booted image: $BOOTED_IMAGE"
-  if [[ -z "$BOOTED_IMAGE" ]]; then
-    # `bootc status` needs root and a real booted deployment. Run without
-    # privilege (or in an image/container context, e.g. ujust lucciola-doctor),
-    # it returns nothing — that's "can't determine", not "wrong image".
-    warn "couldn't read the booted image (need root + a booted deployment; e.g. 'sudo $0')"
-  elif [[ "$BOOTED_IMAGE" == ${EXPECTED_GHCR_IMAGE}* ]]; then
-    ok "booted from $EXPECTED_GHCR_IMAGE"
-  else
-    bad "booted from '$BOOTED_IMAGE' (expected $EXPECTED_GHCR_IMAGE*)"
-  fi
+if [[ -z "$BOOTED_IMAGE" && $EUID -eq 0 ]]; then
+  BOOTED_IMAGE=$(bootc status --json 2>/dev/null | python3 -c '
+import json, sys
+print(json.load(sys.stdin)["status"]["booted"]["image"]["image"]["image"])
+' 2>/dev/null)
+fi
+if [[ -z "$BOOTED_IMAGE" ]]; then
+  warn "could not read the booted image"
+elif [[ "$BOOTED_IMAGE" == "$EXPECTED_GHCR_IMAGE"[:@]* || "$BOOTED_IMAGE" == "$EXPECTED_GHCR_IMAGE" ]]; then
+  ok "booted from $BOOTED_IMAGE"
 else
-  warn "bootc command not found — cannot verify booted image"
+  bad "booted from '$BOOTED_IMAGE' (expected $EXPECTED_GHCR_IMAGE)"
 fi
 fi  # IS_LIVE (section 2 runtime half)
 
@@ -301,7 +303,9 @@ elif command -v mokutil >/dev/null; then
   info "$SB_STATE"
   if [[ "$SB_STATE" =~ enabled ]]; then
     ok "Secure Boot is enabled"
-    if "${SUDO[@]}" mokutil --list-enrolled 2>/dev/null | grep -qiE 'margine|daniel'; then
+    if ! enrolled=$(mokutil --list-enrolled 2>/dev/null); then
+      warn "could not read the enrolled keys"
+    elif grep -qiE 'margine|daniel' <<<"$enrolled"; then
       ok "Margine MOK is enrolled"
     else
       if [[ "$KERNEL_FLAVOR" == fedora ]]; then
@@ -480,8 +484,16 @@ exp_real=$(readlink -f "$exp_path" 2>/dev/null || echo "$exp_path")
 if (( ! IS_LIVE )); then
   info "skipped (image context — gsettings needs a dconf service; would read empty values and false-fail)"
 else
-GDM_LOGO=$(DCONF_PROFILE=gdm gsettings get org.gnome.login-screen logo 2>/dev/null | tr -d "'")
-GDM_BG=$(DCONF_PROFILE=gdm gsettings get org.gnome.desktop.background picture-uri 2>/dev/null | tr -d "'")
+# The GDM profile begins with user-db:user. Exclude the caller's
+# personal wallpaper and read the defaults shipped for the greeter.
+gdm_setting() {
+  local value
+  value=$(XDG_CONFIG_HOME=/dev/null DCONF_PROFILE=gdm GSETTINGS_BACKEND=dconf gsettings get "$@" 2>/dev/null) || return 1
+  [[ "$value" == \'*\' ]] || return 1
+  printf '%s' "${value:1:-1}"
+}
+GDM_LOGO=$(gdm_setting org.gnome.login-screen logo) || bad "could not read GDM logo"
+GDM_BG=$(gdm_setting org.gnome.desktop.background picture-uri) || bad "could not read GDM wallpaper"
 info "GDM logo: $GDM_LOGO"
 info "GDM bg:   $GDM_BG"
 [[ "$GDM_LOGO" == "$EXPECTED_GDM_LOGO" ]] \
@@ -1028,16 +1040,18 @@ hdr "10. Failed services (regression detector)"
 if (( ! IS_LIVE )); then
   info "skipped (image context — no PID-1 systemd; an empty list here would be a vacuous pass)"
   FAILED_NOW=""
-elif FAILED_NOW=$("${SUDO[@]}" systemctl list-units --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | grep -F . | grep -v '^$' || true); [[ -z "$FAILED_NOW" ]]; then
+elif ! FAILED_NOW=$(systemctl list-units --failed --no-legend --plain --no-pager 2>/dev/null); then
+  bad "could not query failed system units"
+elif [[ -z "$FAILED_NOW" ]]; then
   ok "no failed system units"
 else
-  for unit in $FAILED_NOW; do
+  while read -r unit _; do
     if printf '%s\n' "${EXPECTED_FAILED_SERVICES[@]}" | grep -qxF "$unit"; then
       ok "$unit failed (known noise, Bug 8 — ignored)"
     else
       bad "$unit failed (unexpected — investigate)"
     fi
-  done
+  done <<<"$FAILED_NOW"
 fi
 
 # ---------------------------------------------------------------------------

@@ -57,9 +57,11 @@ on:
       # this build (the last step of the Containerfile).
       - '.github/workflows/base-watch.yml'
       - '.github/scripts/layer-watch.sh'
+      - '.github/scripts/watch-due.sh'
       - '.github/workflows/build-fedora-kernel.yml'
       - '.github/workflows/build-retry.yml'
       - '.github/workflows/check-upstreams.yml'
+      - '.github/scripts/review-patches.py'
       - '.github/workflows/ghcr-cleanup.yml'
       - '.github/workflows/lint.yml'
       - '.github/workflows/mutation.yml'
@@ -252,7 +254,8 @@ jobs:
           echo "==> after"
           grep -E '^\s*(driver|mountopt|mount_program|# *mount_program)' "$conf" || true
           podman info --format 'driver={{.Store.GraphDriverName}} opts={{.Store.GraphOptions}}'
-          if podman info --format '{{.Store.GraphOptions}}' | grep -q mount_program; then
+          options="$(podman info --format '{{.Store.GraphOptions}}')"
+          if grep -q mount_program <<<"$options"; then
             echo "::error::podman still uses a userspace mount_program"
             exit 1
           fi
@@ -891,7 +894,7 @@ jobs:
           VMLINUZ="$MNT/usr/lib/modules/$KVER/vmlinuz"
           sudo test -f "$VMLINUZ" || { echo "::error::no vmlinuz in the rechunked image"; exit 1; }
           command -v sbverify >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq sbsigntool; }
-          if sudo sbverify --list "$VMLINUZ" | grep -qi "Margine"; then
+          if signatures="$(sudo sbverify --list "$VMLINUZ")" && grep -qi "Margine" <<<"$signatures"; then
             echo "vmlinuz ($KVER) carries the Margine MOK signature"
           else
             echo "::error::the published kernel is not signed with the Margine MOK"

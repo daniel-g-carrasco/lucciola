@@ -56,7 +56,8 @@ jobs:
           for n in $prev; do
             gh issue comment "$n" --body "Superseded by this month's review, still open: carry anything left over."
           done
-          if gh issue list --state open --label security-review --search "\"$title\" in:title" --json number --jq '.[0].number' | grep -q .; then
+          existing="$(gh issue list --state open --label security-review --search "\"$title\" in:title" --json number --jq '.[0].number')"
+          if [[ -n "$existing" ]]; then
             echo "this month's review issue already exists"
           else
             gh issue create --title "$title" --label security-review --body-file body.md

@@ -63,7 +63,7 @@ rmdir /var/lib/authselect 2>/dev/null || true
 CISCO_REPO=/usr/share/dnf5/repos.d/fedora-cisco-openh264.repo
 [[ -f "$CISCO_REPO" ]] || { echo "ERROR: $CISCO_REPO is missing: the repository layout changed, update this step" >&2; exit 1; }
 sed -i '/^\[fedora-cisco-openh264\]$/,/^\[/{s/^enabled=1$/enabled=0\n# Lucciola: off, nothing is layered from Cisco and its mirror goes down (99-cleanup.sh)/}' "$CISCO_REPO"
-sed -n '/^\[fedora-cisco-openh264\]$/,/^\[/p' "$CISCO_REPO" | grep -qx 'enabled=0' \
+sed -n '/^\[fedora-cisco-openh264\]$/,/^\[/p' "$CISCO_REPO" | grep -x 'enabled=0' >/dev/null \
   || { echo "ERROR: fedora-cisco-openh264 is still enabled in $CISCO_REPO" >&2; exit 1; }
 echo "99-cleanup: fedora-cisco-openh264 disabled: $(grep -n '^enabled=' "$CISCO_REPO" | head -n1 | tr -d '\n'), $(stat -c 'inode %i, %h link(s)' "$CISCO_REPO"), sha256 $(sha256sum "$CISCO_REPO" | cut -c1-12)"
 

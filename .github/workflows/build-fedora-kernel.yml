@@ -53,8 +53,9 @@ on:
     types: [completed]
     branches: [main]
   schedule:
-    # 02:13, 08:13, 14:13, 20:13 UTC: about two hours after each base-watch
-    # tick (:23 every six hours), when a build it started has been promoted.
+    # 02:13, 08:13, 14:13, 20:13 UTC: a fallback. The reserve follows every
+    # smoke-boot run (workflow_run above); base-watch's watch has had no
+    # fixed hours since 2026-12-16 (hourly ticks, a watch when one is due).
     - cron: '13 2-23/6 * * *'
   workflow_dispatch:
 
@@ -226,7 +227,8 @@ jobs:
           fi
           sudo sed -i -E 's|^(\s*mount_program\s*=)|# \1|' "$conf"
           sudo sed -i -E 's/,fsync=0//; s/fsync=0,//; s/"fsync=0"/""/' "$conf"
-          if podman info --format '{{.Store.GraphOptions}}' | grep -q mount_program; then
+          options="$(podman info --format '{{.Store.GraphOptions}}')"
+          if grep -q mount_program <<<"$options"; then
             echo "::error::podman still uses a userspace mount_program"
             exit 1
           fi
@@ -298,7 +300,7 @@ jobs:
           [ "$MODS" = "$KVER" ] || { echo "::error::/usr/lib/modules holds '$MODS', expected only $KVER"; exit 1; }
           command -v sbverify >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq sbsigntool; }
           sudo podman run --rm --entrypoint /usr/bin/cat "$SRC" "/usr/lib/modules/$KVER/vmlinuz" | cat > vmlinuz
-          sbverify --list vmlinuz | grep -q 'Fedora' \
+          sbverify --list vmlinuz | grep 'Fedora' >/dev/null \
             || { echo "::error::vmlinuz carries no Fedora signature"; sbverify --list vmlinuz || true; exit 1; }
           # v4l2loopback (the phone camera) is best-effort in the build, as on
           # :stable: a warning here, not a failure.
@@ -424,7 +426,7 @@ jobs:
           trap 'sudo podman rm -f "$CID" >/dev/null 2>&1 || true' EXIT
           MNT="$(sudo podman mount "$CID")"
           KVER="$(sudo ls "$MNT/usr/lib/modules" | head -1)"
-          sudo sbverify --list "$MNT/usr/lib/modules/$KVER/vmlinuz" | grep -q 'Fedora' \
+          sudo sbverify --list "$MNT/usr/lib/modules/$KVER/vmlinuz" | grep 'Fedora' >/dev/null \
             || { echo "::error::the published kernel lost Fedora's signature"; exit 1; }
           echo "vmlinuz ($KVER) carries Fedora's signature"
           sudo podman unmount "$CID" >/dev/null

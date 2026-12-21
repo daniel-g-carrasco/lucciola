@@ -87,7 +87,6 @@ HOME_RESTORE = "/usr/bin/lucciola-restore-stock-home"
 UJUST = "/usr/bin/ujust"
 LOCAL_MODELS = "/usr/libexec/lucciola/local-models"
 SPOLA_APP = "io.github.daniel_g_carrasco.spola"
-SUNSHINE_APP = "dev.lizardbyte.app.Sunshine"
 ZEN_APP = "app.zen_browser.zen"
 DARKTABLE_APP = "org.darktable.Darktable"
 BLENDER_APP = "org.blender.Blender"
@@ -161,8 +160,8 @@ FEATURE_SPECS = (
                 "the system lets it create virtual input devices and opens its ports, 47984 to 48010, on trusted networks. "
                 "A first cut, not validated end to end.",
      "working": "Installing Sunshine and preparing virtual input and the firewall.",
-     "done": "Sunshine is set up: log out and back in once, then pair your Moonlight client from its web page",
-     "remove": "Sunshine, its input rule and its firewall ports are removed."},
+     "done": "Sunshine installed. Preparing the optional user service.",
+     "remove": "Remove Sunshine and its dedicated startup and firewall settings. Shared device rules stay."},
     {"key": "devmode", "group": "Developer", "title": "Developer Layer", "icon": "utilities-terminal-symbolic", "restart": True,
      "explain": "VS Code from Microsoft's repository, a C and C++ compiler and flatpak-builder as system packages, working after a restart; "
                 "Homebrew in /home/linuxbrew, owned by you and ready at once, its packages upgraded weekly. "
@@ -3607,12 +3606,10 @@ class SystemWindow(Adw.ApplicationWindow):
                                 done="Homebrew installed: it works in new terminals")
 
     def _sunshine_user_setup(self, code):
-        # The Flatpak override and Sunshine's own helper act on the user's session.
         if code == 0:
-            run(["flatpak", "override", "--user", "--device=all", SUNSHINE_APP])
-            self._run_operation(["flatpak", "run", "--command=additional-install.sh", SUNSHINE_APP],
-                                title="Finishing Sunshine's Setup", working="Running Sunshine's own setup helper.",
-                                done="Sunshine is ready: log out and back in once, then open it and pair your Moonlight client")
+            self._run_operation([FEATURE, "sunshine", "setup-user"],
+                                title="Finishing Sunshine's Setup", working="Setting up the optional user service.",
+                                done="Sunshine is ready for pairing on a trusted network")
 
     def _on_feature_remove(self, _button, key):
         spec = self._spec(key)
@@ -3636,9 +3633,8 @@ class SystemWindow(Adw.ApplicationWindow):
 
         def go():
             if key == "sunshine":
-                # Sunshine's own helper first, as the user; the system part follows either way.
-                self._run_operation(["flatpak", "run", "--command=additional-uninstall.sh", SUNSHINE_APP],
-                                    title="Undoing Sunshine's Setup", working="Running Sunshine's own uninstall helper.",
+                self._run_operation([FEATURE, "sunshine", "remove-user"],
+                                    title="Undoing Sunshine's Setup", working="Removing the managed user service.",
                                     done="Sunshine's session setup undone", then=privileged)
             else:
                 privileged()

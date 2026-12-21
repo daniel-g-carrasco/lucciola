@@ -61,7 +61,8 @@ chmod 0755 /usr/bin/scrcpy
 # Assert the wrapper's adb wiring: --list-camera-sizes with no device
 # must fail on "no device", NOT on a missing adb binary (the 2026-08-09
 # regression). Any other output is fine; the adb-not-found string is not.
-if /usr/bin/scrcpy --list-camera-sizes 2>&1 | grep -q "Command not found.*adb"; then
+camera_probe="$(/usr/bin/scrcpy --list-camera-sizes 2>&1 || true)"
+if grep -q "Command not found.*adb" <<<"$camera_probe"; then
   echo "scrcpy cannot find adb — check the ADB env var in the wrapper" >&2
   exit 1
 fi

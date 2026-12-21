@@ -257,54 +257,45 @@ Each upstream listed above is expected to be re-reviewed when:
 3. **a Fedora release bump of the base occurs** (currently Fedora 45; the
    next will be Fedora 46).
 
-To check whether any upstream has new commits since the last
-recorded review date, run this script. It updates the *Last reviewed*
-column in this file with today's date for projects that have moved.
+The monthly workflow runs both checks below. Run them from the repository
+root with Git, Python 3, an authenticated GitHub CLI, jq and curl.
 
 ```sh
-#!/usr/bin/env bash
-# scripts/check-upstreams.sh — print upstream activity since each repo's
-# "Last reviewed" date in docs/upstream-inspirations.md.
-#
-# Requires: gh CLI authenticated, jq.
-
-set -euo pipefail
-DOC="docs/upstream-inspirations.md"
-
-declare -A repos=(
-  [main]="ublue-os/main"
-  [bluefin]="ublue-os/bluefin"
-  [origami]="john-holt4/Origami-Linux"   # mirror; original is on GitLab
-  [morros]="morrolinux/morros"
-  [image-template]="ublue-os/image-template"
-  [bazzite]="ublue-os/bazzite"
-)
-
-# Only the table's last column counts: any other date in this file is
-# history, not a review.
-LAST_REVIEWED=$(grep -oE '\| 202[0-9]-[0-9]{2}-[0-9]{2} \|$' "$DOC" | grep -oE '202[0-9]-[0-9]{2}-[0-9]{2}' | sort -u | tail -1)
-echo "Most recent 'Last reviewed' in $DOC: $LAST_REVIEWED"
-echo
-
-for name in "${!repos[@]}"; do
-  repo="${repos[$name]}"
-  commits=$(gh api -X GET "/repos/${repo}/commits" \
-                   -f since="${LAST_REVIEWED}T00:00:00Z" \
-                   --jq 'length' 2>/dev/null || echo "?")
-  echo "  $name ($repo): $commits new commit(s) since $LAST_REVIEWED"
-done
-
-echo
-echo "If any are non-zero, open the corresponding repo and skim the"
-echo "commit log. If anything affects what's listed in"
-echo "$DOC, update the 'Last reviewed' date in that table row."
+bash build_files/40-spec-scripts/scripts/check-upstreams.sh
+python3 .github/scripts/review-patches.py
 ```
 
-The script above is the first sketch. The one that runs is
-`build_files/40-spec-scripts/scripts/check-upstreams.sh`, with a longer
-watch list (the kernels, chunkah, the sealed-images test repo, RakuOS on
-GitLab); `check-upstreams.yml` runs it on the first of every month and
-opens an issue when something moved.
+The first command reports activity since the newest date in the table.
+Update review dates only after examining the changes. The second reads
+the RPM specs and the pinned versions in the Containerfile. It applies
+the series in order to temporary Git indexes for each pinned version,
+latest release and development branch. It never runs upstream code.
+A failed fetch fails the workflow. A new release, a patch that already
+applies in reverse or a conflict goes into the same tracking issue.
+Review the behaviour before dropping anything. A project can implement
+the same feature differently and still accept our patch.
+
+### Patch review on 2026-12-20
+
+- Noctalia Greeter 1.7.3 still needs the nine patches. After
+  [greeter #183](https://github.com/noctalia-dev/noctalia-greeter/pull/183)
+  reaches a release, replace `start_on_select` with `auto_start_pam` in
+  the defaults and build check. Retire 0002 from the spec and source list
+  together. Rework 0004 to preserve verification prompts. Test 0005 by
+  switching outputs mid-password and unplugging the original monitor.
+  Forwarding a submission alone does not preserve the text or the session.
+  Check fingerprint, password fallback, cancellation and user switching.
+- Keep both SDR patches until [Umbriel #885](https://github.com/noctalia-dev/umbriel/issues/885)
+  is resolved and the tagged and untagged colour tests agree.
+- [oo7 #594](https://github.com/linux-credentials/oo7/pull/594) moved bus
+  registration after initialization. The keyring status command now
+  queries once. When testing cold activation use a VM or a separate UID.
+  A private session bus and temporary HOME still share the PAM socket.
+- The system Sunshine Flatpak supplies the service and device permission.
+  The host supplies the input rules. Only a managed link to the service
+  and a dedicated UHID module setting belong to the optional setup.
+  Preserve local files from older installations. Test gamepad pairing
+  with Moonlight before declaring streaming support complete.
 
 ---
 
@@ -390,13 +381,10 @@ of how much it matters to us:
     network rule, U2F keys. Nothing changes for us:
     `15-devstack/install.sh` installs the package from the COPR when the
     base lacks it and checks that it landed (0.10-1 on the laptop).
-  - Two units run at every boot since #3029: `bootc-update-ca-trust.service`
-    and `bootc-update-crypto-policies.service`. They exist because the
-    three-way merge of `/etc` can keep a stale trust store after a CA is
-    withdrawn. They are the two units of our baseline drift issue #59.
-    Cost on the laptop: 1.3 s and 0.2 s. Upstream is already discussing
-    removing them again (#3076), so the baseline should accept them
-    without depending on their names.
+  - On 2026-12-15 ublue-os/main#3190 removed both bootc-update units
+    from #3029. Fedora Atomic now rebuilds CA trust after an update.
+    The boot test checks for failed services and the image check catches
+    a second CA rebuild service if one returns.
   - `latest` is Fedora 45 since 2026-11-08, `gts` is 44. We pin `:45`.
   - The `*-nvidia` images are retired (#3075). An NVIDIA variant, if it
     ever comes, starts from the akmods image, whose kernel is not ours.
