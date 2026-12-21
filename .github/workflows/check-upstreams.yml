@@ -68,23 +68,22 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          # The vendored script resolves docs/upstream-inspirations.md
-          # relative to its OWN directory ($(dirname)/../docs/...). It now
-          # lives at build_files/40-spec-scripts/scripts/, while the doc
-          # lives at docs/upstream-inspirations.md: bridge the two with a
-          # symlink so the script runs unmodified.
-          ln -sfn ../../docs build_files/40-spec-scripts/docs
           OUT="$(bash build_files/40-spec-scripts/scripts/check-upstreams.sh)"
+          PATCHES="$(python3 .github/scripts/review-patches.py)"
+          if [[ -n "$PATCHES" ]]; then
+            OUT+=$'\n\n'"$PATCHES"
+          fi
           # Print to the job log unconditionally for traceability.
           echo "$OUT"
-          # Persist for downstream steps + the issue body.
+          # Upstream commit titles are untrusted. Use a fresh delimiter.
+          delim="$(openssl rand -hex 24)"
           {
-            echo "report<<EOF"
+            echo "report<<$delim"
             echo "$OUT"
-            echo "EOF"
+            echo "$delim"
           } >> "$GITHUB_OUTPUT"
           # Decide whether any upstream has activity worth flagging.
-          if echo "$OUT" | grep -q "new commit(s)"; then
+          if [[ -n "$PATCHES" || "$OUT" == *"new commit(s)"* ]]; then
             echo "needs_review=true" >> "$GITHUB_OUTPUT"
           else
             echo "needs_review=false" >> "$GITHUB_OUTPUT"
@@ -114,7 +113,8 @@ jobs:
           ---
 
           _Auto-opened by [\`check-upstreams.yml\`](.github/workflows/check-upstreams.yml) run #${{ github.run_id }}._
-          _Re-run the script locally with \`bash build_files/40-spec-scripts/scripts/check-upstreams.sh\`._
+          _See docs/upstream-inspirations.md for both local checks._
+          _Review patch conflicts and reverse matches against the release before dropping a patch. A conflict alone does not prove a fix._
           _When you've reviewed and the upstream changes are accounted for, bump the "Last reviewed" date in \`docs/upstream-inspirations.md\` and close this issue._
           EOF
           )

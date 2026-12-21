@@ -27,7 +27,7 @@
 #
 # What belongs to the user is NOT here and runs as the user afterwards,
 # from the recipe or the window: Homebrew in /home/linuxbrew (devmode),
-# Sunshine's own setup helper and its Flatpak override.
+# the optional link to Sunshine's packaged user service.
 
 set -euo pipefail
 
@@ -81,8 +81,8 @@ for d in virtqemud virtnetworkd virtstoraged virtnodedevd virtsecretd virtinterf
 done
 VM_SOCKETS+=(virtlogd.socket virtlogd-admin.socket virtlockd.socket virtlockd-admin.socket)
 SUNSHINE_APP=dev.lizardbyte.app.Sunshine
+SUNSHINE_MODULE=/etc/modules-load.d/lucciola-sunshine.conf
 SUNSHINE_PORTS=(47984/tcp 47989/tcp 47990/tcp 48010/tcp 47998/udp 47999/udp 48000/udp 48002/udp 48010/udp)
-SUNSHINE_UDEV=/etc/udev/rules.d/60-sunshine.rules
 # The slim profile removes the tinkerer apps and stops the deferred heavy
 # ones; naked removes office, mail and the situational GNOME apps on top.
 SLIM_APPS=(org.gimp.GIMP org.inkscape.Inkscape org.darktable.Darktable com.obsproject.Studio
@@ -105,28 +105,34 @@ need_root() { [[ $EUID -eq 0 ]] || die "$1: run as root (through /usr/libexec/lu
 say() { echo "+ $*"; "$@"; }
 
 # The packages rpm-ostree was asked to layer, one per line (empty when it
-# cannot be read: then nothing counts as pending).
+# cannot be read: then nothing counts as pending). Read once per run (a
+# status loads it before anything, see the end of this file); every verb is
+# a run of its own, so an install never answers from what was requested
+# before it.
 REQUESTED=""
-requested() {
-  if [[ -z "$REQUESTED" ]]; then
-    REQUESTED="$(rpm-ostree status --json 2>/dev/null | python3 -c '
+load_requested() {
+  [[ -z "$REQUESTED" ]] || return 0
+  if ! REQUESTED="$(rpm-ostree status --json 2>/dev/null | python3 -c '
 import json, sys
-try:
-    print("\n".join(json.load(sys.stdin)["deployments"][0].get("requested-packages", [])))
-except Exception:
-    pass' 2>/dev/null || true)"
-    REQUESTED="${REQUESTED:-$'\n'}"
+pkgs = json.load(sys.stdin)["deployments"][0]["requested-packages"]
+if not isinstance(pkgs, list) or not all(isinstance(p, str) for p in pkgs):
+    sys.exit(1)
+print("\n".join(pkgs))' 2>/dev/null)"; then
+    [[ "$action" != remove ]] || die "cannot read rpm-ostree requests: nothing removed"
+    REQUESTED=""
   fi
-  printf '%s\n' "$REQUESTED"
+  REQUESTED="${REQUESTED:-$'\n'}"
 }
-is_requested() { requested | grep -qx -- "$1"; }
+# A here-string, not a pipe into grep -q (as until 2026-12-16): grep -q
+# leaves at the first match, the writer can still be writing and dies of
+# SIGPIPE (141), and under pipefail the pipeline then fails although grep matched. A
+# requested package counted as not requested, at random: the Gaming row
+# said Partial with the whole list requested, and Remove left packages
+# behind (tests/gaming-layer.test.sh, 2026-12-16: 72 of 80 runs in
+# parallel failed).
+is_requested() { load_requested; grep -qxF -- "$1" <<<"$REQUESTED"; }
 is_installed() { rpm -q "$1" >/dev/null 2>&1; }
 has_flatpak() { flatpak info --system "$1" >/dev/null 2>&1; }
-layered_of() {  # the arguments that are layered right now
-  local p
-  for p in "$@"; do is_requested "$p" && echo "$p"; done
-  return 0
-}
 ensure_flathub() {
   # Rebased systems can have Flathub missing at system level, or the
   # Fedora-filtered one that hides Steam: make it present and unfiltered.
@@ -150,7 +156,10 @@ rpm_state() {
 flatpak_count() { local n=0 a; for a in "$@"; do has_flatpak "$a" && n=$((n + 1)); done; echo "$n"; }
 uninstall_layered() {
   local -a drop=()
-  mapfile -t drop < <(layered_of "$@")
+  # Read here so a failed status stops removal before any side effects.
+  local p
+  load_requested
+  for p in "$@"; do is_requested "$p" && drop+=("$p"); done
   if (( ${#drop[@]} )); then say rpm-ostree uninstall "${drop[@]}"; else echo "nothing of this is layered"; fi
 }
 
@@ -436,29 +445,60 @@ vm_remove() {
 # ── sunshine (Moonlight streaming host; experimental) ──────────────────
 sunshine_status() {
   if has_flatpak "$SUNSHINE_APP"; then
-    local rule="the input rule is missing"
-    [[ -f "$SUNSHINE_UDEV" ]] && rule="virtual input and the streaming ports are set up"
-    state installed "Sunshine is installed; $rule; it streams on trusted networks"
+    # Test the calling user's access. Several packages provide uinput,
+    # and a rule's presence says nothing about firewall state.
+    if [[ ! -c /dev/uinput || ! -w /dev/uinput ]]; then
+      state partial "Sunshine is installed, but this user cannot access virtual input"
+    elif [[ ! -c /dev/uhid || ! -w /dev/uhid ]]; then
+      state partial "Sunshine is installed. Virtual input is available, but gamepad emulation needs UHID"
+    else
+      state installed "Sunshine has host input devices for the active user. Stream on a trusted network."
+    fi
   else
     state absent "Stream games and the desktop to a Moonlight client; experimental"
+  fi
+}
+# The Flatpak already grants device access. Link its service through the
+# active deployment so updates do not leave a stale copy. Its bundled
+# installer manages system rules via pkexec, which the image already ships.
+sunshine_user_service() {
+  local unit="app-$SUNSHINE_APP.service" dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+  local src="/var/lib/flatpak/app/$SUNSHINE_APP/current/active/files/share/sunshine/systemd/user/$unit"
+  if [[ "$1" == setup-user ]]; then
+    [[ -f "$src" ]] || die "Sunshine user service not found in the system Flatpak"
+    mkdir -p "$dir"
+    if [[ ! -e "$dir/$unit" && ! -L "$dir/$unit" ]]; then
+      ln -s "$src" "$dir/$unit"
+      systemctl --user daemon-reload
+    fi
+  elif [[ "$(readlink "$dir/$unit" || true)" == "$src" ]]; then
+    systemctl --user disable --now "$unit"
+    # disable normally removes the link too.
+    if [[ "$(readlink "$dir/$unit" || true)" == "$src" ]]; then
+      unlink "$dir/$unit"
+      systemctl --user daemon-reload
+    fi
   fi
 }
 sunshine_install() {
   ensure_flathub
   say flatpak install --system -y --noninteractive --or-update flathub "$SUNSHINE_APP"
-  echo uinput > /etc/modules-load.d/uinput.conf
-  modprobe uinput || true
-  printf '%s\n' 'KERNEL=="uinput", SUBSYSTEM=="misc", OPTIONS+="static_node=uinput", TAG+="uaccess"' > "$SUNSHINE_UDEV"
-  say udevadm control --reload-rules
-  say udevadm trigger --subsystem-match=misc || true
+  # Universal Blue supplies uaccess for uinput and uhid. Only the
+  # optional gamepad module needs loading on this host.
+  say modprobe uhid
+  say udevadm settle --timeout=10
+  if [[ ! -e "$SUNSHINE_MODULE" && ! -e /etc/modules-load.d/60-sunshine.conf ]]; then
+    ( set -C; echo uhid > "$SUNSHINE_MODULE" )
+  fi
   if command -v firewall-cmd >/dev/null 2>&1; then
     say "$NETWORK" allow "${SUNSHINE_PORTS[@]}" || true
   fi
 }
 sunshine_remove() {
-  say flatpak uninstall --system -y --noninteractive "$SUNSHINE_APP" || true
-  rm -f "$SUNSHINE_UDEV"
-  say udevadm control --reload-rules || true
+  say flatpak uninstall --system -y --noninteractive "$SUNSHINE_APP"
+  if [[ -f "$SUNSHINE_MODULE" && ! -L "$SUNSHINE_MODULE" ]] && cmp -s "$SUNSHINE_MODULE" - <<<uhid; then
+    unlink "$SUNSHINE_MODULE"
+  fi
   if command -v firewall-cmd >/dev/null 2>&1; then
     say "$NETWORK" deny "${SUNSHINE_PORTS[@]}" || true
   fi
@@ -605,6 +645,9 @@ naked_remove() { profile_remove; }
 ALL=(gaming gaming-native ai devmode vscode devtools docker tailscale vm sunshine phone slim naked)
 
 name="${1:-}"; action="${2:-}"
+# A status reads the requests here, in this shell: the status functions
+# ask through $(rpm_state ...), whose subshells would each read them again.
+[[ "$action" != status ]] || load_requested
 if [[ "$name" == all && "$action" == status ]]; then
   for f in "${ALL[@]}"; do echo "[$f]"; "${f//-/_}_status"; done
   exit 0
@@ -618,6 +661,9 @@ case "$action" in
     gaming_native_packages ;;
   install) need_root "$name install"; "${fn}_install" "${3:-}" ;;
   remove)  need_root "$name remove"; "${fn}_remove" ;;
+  setup-user|remove-user)
+    [[ "$name" == sunshine && "$EUID" != 0 ]] || die "Sunshine session setup requires a regular user"
+    sunshine_user_service "$action" ;;
   apply-pending)
     [[ "$name" == slim || "$name" == naked ]] || die "apply-pending is for slim and naked"
     need_root "$name apply-pending"; apps_apply_pending ;;

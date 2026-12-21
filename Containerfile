@@ -253,7 +253,7 @@ FROM system
 # and Noctalia 5.6.0's dock stopped seeing windows until 5.7.0). Renovate
 # proposes both in one "Umbriel and Noctalia" PR (.github/renovate.json5).
 # renovate: depName=noctalia-dev/noctalia
-ARG NOCTALIA_VR=5.7.0-1
+ARG NOCTALIA_VR=5.8.0-1
 # The greeter RPM comes from the greeter-rpm stage; build.sh installs exactly
 # the version that stage built (the ARG at the top).
 ARG NOCTALIA_GREETER_VERSION

@@ -208,11 +208,11 @@ for (( i = 1; i <= TIMEOUT; i++ )); do
     fi
     if [[ -n "$GUI_RESULT" && -n "$GAMING_RESULT" && -n "$DEV_RESULT" && -n "$PHONE_RESULT" && -n "$SEC_RESULT" ]]; then break; fi
     if (( i > GUI_DEADLINE )); then
-      [[ -z "$GUI_RESULT" ]] && GUI_RESULT=timeout
-      [[ -z "$GAMING_RESULT" ]] && GAMING_RESULT=timeout
-      [[ -z "$DEV_RESULT" ]] && DEV_RESULT=timeout
-      [[ -z "$PHONE_RESULT" ]] && PHONE_RESULT=timeout
-      [[ -z "$SEC_RESULT" ]] && SEC_RESULT=timeout
+      [[ -z "$GUI_RESULT" ]] && GUI_RESULT="timeout"
+      [[ -z "$GAMING_RESULT" ]] && GAMING_RESULT="timeout"
+      [[ -z "$DEV_RESULT" ]] && DEV_RESULT="timeout"
+      [[ -z "$PHONE_RESULT" ]] && PHONE_RESULT="timeout"
+      [[ -z "$SEC_RESULT" ]] && SEC_RESULT="timeout"
       break
     fi
   fi

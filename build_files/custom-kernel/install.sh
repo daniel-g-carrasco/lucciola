@@ -240,7 +240,7 @@ align_zstd() {
     retry 5 30 bash -c 'dnf -y clean metadata >/dev/null 2>&1 || true; exec dnf -y install --refresh "$@"' _ "zstd-${libzstd}" \
       || { err "cannot install zstd-${libzstd} to match libzstd"; exit 1; }
   fi
-  printf 'zstd round trip\n' | zstd -q -c | zstd -q -d -c | grep -qx 'zstd round trip' \
+  printf 'zstd round trip\n' | zstd -q -c | zstd -q -d -c | grep -x 'zstd round trip' >/dev/null \
     || { err "zstd does not work with the installed libzstd: dracut would fail"; exit 1; }
 }
 

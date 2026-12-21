@@ -157,23 +157,24 @@ PRESENT=()
 for p in "${TRIM_PKGS[@]}"; do
   rpm -q "$p" >/dev/null 2>&1 && PRESENT+=("$p")
 done
-# Everything qemu/edk2 that is not in the keep list (other architectures,
-# the `qemu` and `qemu-user-static` meta packages, qemu-user).
+# Use the same family filter before and after removal. Keep rpm outside
+# process substitution so a failed inventory stops the build.
+trim_family() {
+  [[ "$1" =~ ^(wine|mingw|cockpit) || ( "$1" =~ ^(qemu|edk2) && ! "$1" =~ $QEMU_KEEP ) ]]
+}
+inventory=$(rpm -qa --qf '%{NAME}\n')
 while read -r p; do
-  [[ -n "$p" ]] && PRESENT+=("$p")
-done < <(rpm -qa --qf '%{NAME}\n' | grep -E '^(qemu|edk2)' | grep -v -E "$QEMU_KEEP" || true)
-# The wine family, whatever is left of it, and every cockpit piece.
-while read -r p; do
-  [[ -n "$p" ]] && PRESENT+=("$p")
-done < <(rpm -qa --qf '%{NAME}\n' | grep -E '^(wine|mingw|cockpit)' || true)
+  if trim_family "$p"; then PRESENT+=("$p"); fi
+done <<<"$inventory"
 
 if (( ${#PRESENT[@]} == 0 )); then
   log "base ships none of the ${#TRIM_PKGS[@]} trim candidates, nothing to do"
 else
   log "base ships ${#PRESENT[@]} packages Margine does not install, removing: ${PRESENT[*]}"
-  rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/base-trim.before
+  sort -u <<<"$inventory" > /tmp/base-trim.before
   dnf -y remove --setopt=clean_requirements_on_remove=False "${PRESENT[@]}"
-  rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/base-trim.after
+  inventory=$(rpm -qa --qf '%{NAME}\n')
+  sort -u <<<"$inventory" > /tmp/base-trim.after
   # dnf takes the packages that require what it removes. Everything it
   # took must be in the list: a dependent outside it means the list names
   # something the desktop stands on (THE CASCADE), and the build stops
@@ -196,12 +197,9 @@ fi
 for p in "${TRIM_PKGS[@]}"; do
   if rpm -q "$p" >/dev/null 2>&1; then err "$p still present after base-trim"; exit 1; fi
 done
-if rpm -qa --qf '%{NAME}\n' | grep -E '^(qemu|edk2)' | grep -v -E "$QEMU_KEEP" | grep -q .; then
-  err "qemu packages outside the keep list survived base-trim"; exit 1
-fi
-if rpm -qa --qf '%{NAME}\n' | grep -E '^(wine|mingw|cockpit)' | grep -q .; then
-  err "the wine family or cockpit survived base-trim"; exit 1
-fi
+while read -r p; do
+  if trim_family "$p"; then err "$p survived base-trim"; exit 1; fi
+done <<<"$inventory"
 # Every installed package must still have what it requires: rpm-ostree
 # re-solves the whole set on each layering, so one dangling requirement
 # breaks every `rpm-ostree install` (the gaming layer first).

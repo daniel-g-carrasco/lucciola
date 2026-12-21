@@ -265,7 +265,7 @@ if [[ -f "$ROOTFS/usr/lib/systemd/system/mok-enroll.service" ]]; then
   grep -q '^ExecStart=/usr/libexec/margine/mok-enroll$' "$ROOTFS/usr/lib/systemd/system/mok-enroll.service" \
     || { echo "::error::mok-enroll.service does not run /usr/libexec/margine/mok-enroll (A.4.mok)"; fail=1; }
   if grep -q 'mok-enrolled' "$ROOTFS/usr/lib/systemd/system/mok-enroll.service"; then
-    grep -n 'mok-enrolled' "$ROOTFS/usr/lib/systemd/system/mok-enroll.service" | grep -qv '^[0-9]*:#' \
+    grep -n 'mok-enrolled' "$ROOTFS/usr/lib/systemd/system/mok-enroll.service" | grep -v '^[0-9]*:#' >/dev/null \
       && { echo "::error::mok-enroll.service still gates on a one-shot marker (A.4.mok)"; fail=1; }
   fi
 fi

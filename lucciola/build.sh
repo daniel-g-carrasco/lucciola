@@ -271,7 +271,7 @@ grep -q '^u[[:space:]]\+greetd[[:space:]]' /usr/lib/sysusers.d/greetd.conf \
 #     directory the same way (the .cil file says why). semodule as the
 #     greetd-selinux scriptlet runs it: -n, no policy load in a build.
 semodule -n -s targeted -X 200 -i /usr/share/selinux/packages/targeted/lucciola-greeter.cil
-semodule -l | grep -qx 'lucciola-greeter' || { echo "ERROR: the lucciola-greeter SELinux module did not load" >&2; exit 1; }
+semodule -l | grep -x 'lucciola-greeter' >/dev/null || { echo "ERROR: the lucciola-greeter SELinux module did not load" >&2; exit 1; }
 for want in "/usr/bin/greetd xdm_exec_t" "/var/lib/greetd xdm_var_lib_t" "/etc/greetd/config.toml xdm_etc_t" \
             "/var/lib/noctalia-greeter xdm_var_lib_t" "/var/lib/noctalia-greeter/sync.toml xdm_var_lib_t"; do
   path="${want% *}" type="${want#* }"

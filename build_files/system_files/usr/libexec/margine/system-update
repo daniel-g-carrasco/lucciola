@@ -29,7 +29,12 @@ fi
 # inheriting whatever the caller had.
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
-if rpm-ostree status 2>/dev/null | grep -qE '^[[:space:]]*(Layered|Local)Packages:'; then
+# rpm-ostree's answers are read whole, then searched: a pipe into grep -q
+# fails under pipefail when grep leaves at the match while rpm-ostree is
+# still writing (SIGPIPE), and the layered machine would take the bootc
+# path, which refuses it (feature's is_requested, 2026-12-16).
+status="$(rpm-ostree status 2>/dev/null || true)"
+if grep -qE '^[[:space:]]*(Layered|Local)Packages:' <<<"$status"; then
   echo "Layered packages detected (e.g. gaming-native) — using rpm-ostree upgrade."
   echo "(bootc upgrade refuses client-layered deployments; rpm-ostree re-applies your layers.)"
   rpm-ostree upgrade
@@ -45,7 +50,8 @@ fi
 # used to be printed unconditionally, also right after rpm-ostree's own
 # "No upgrade available."
 echo
-if rpm-ostree status --json 2>/dev/null | grep -q '"staged"[[:space:]]*:[[:space:]]*true'; then
+status_json="$(rpm-ostree status --json 2>/dev/null || true)"
+if grep -q '"staged"[[:space:]]*:[[:space:]]*true' <<<"$status_json"; then
   echo "Done. A new deployment is staged: reboot to switch into it (systemctl reboot)."
 else
   echo "Done. Nothing new was staged: this machine already runs the latest image."

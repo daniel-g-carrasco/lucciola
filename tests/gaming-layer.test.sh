@@ -92,7 +92,7 @@ STUB
 # rpm-ostree status --json from $FAKE_DEPLOY; anything else is logged.
 cat > "$T/bin/rpm-ostree" <<'STUB'
 #!/bin/sh
-if [ "$1 $2" = "status --json" ]; then cat "$FAKE_DEPLOY"; exit 0; fi
+if [ "$1 $2" = "status --json" ]; then echo status >> "$FAKE_DEPLOY.reads"; cat "$FAKE_DEPLOY"; exit 0; fi
 echo "rpm-ostree $*" >> "$FAKE_LOG"
 STUB
 # flatpak: no app installed; installs and removals are logged.
@@ -131,6 +131,22 @@ deploy "${PKGS[@]}"
 INSTALLED="" feature status;        check "status: the whole list requested, pending" state_is pending
 deploy steam
 INSTALLED="" feature status;        check "status: steam requested without the rest, partial" state_is partial
+# What was requested is read once per run, and asked of it in the shell
+# that keeps it: until 2026-12-16 every package was a `requested | grep -q`
+# pipeline that read rpm-ostree again, and under pipefail a grep that
+# matched early could fail it with SIGPIPE (Partial with the whole list
+# requested, packages left behind by Remove; 72 of 80 parallel runs).
+deploy "${PKGS[@]}"; rm -f "$T/deploy.json.reads"
+INSTALLED="" feature status
+check "status reads rpm-ostree's requests once per run, not once per package" \
+  bash -c '[ "$(wc -l < "$1")" = 1 ]' _ "$T/deploy.json.reads"
+# More requests than a pipe holds (64 KiB), the list's first: a pipe into
+# grep -q fails every time here, since grep leaves at the match while the
+# writer is still blocked on the rest. A here-string has no writer to kill.
+mapfile -t PAD < <(seq -f 'pad-package-%05g' 1 6000)
+deploy "${PKGS[@]}" "${PAD[@]}"
+INSTALLED="" feature status
+check "status: the whole list requested among 6000 other requests, still pending" state_is pending
 
 check "packages prints the list, one name per line" \
   bash -c 'out="$(LUCCIOLA_GAMING_NATIVE_LIST="$1" bash "$2" gaming-native packages)" && [ "$out" = "$3" ]' _ "$LIST" "$FEATURE" "$(printf '%s\n' "${PKGS[@]}")"
@@ -181,6 +197,12 @@ else
   INSTALLED="" feature install
   check "install layers the list as it is written, name.arch included (rc $RC)" \
     bash -c '[ "$1" = 0 ] && [ "$(head -n1 "$2")" = "rpm-ostree install --idempotent $3" ]' _ "$RC" "$T/log" "${PKGS[*]}"
+  for broken in 'not json' '{"deployments":[{}]}' '{"deployments":[{"requested-packages":"steam"}]}'; do
+    echo "$broken" > "$T/deploy.json"
+    INSTALLED="$BEFORE" feature remove
+    check "remove stops before touching RPMs or Flatpaks if status is invalid" \
+      bash -c '[ "$1" != 0 ] && [ ! -s "$2" ] && grep -q "nothing removed" <<<"$3"' _ "$RC" "$T/log" "$OUT"
+  done
   # A machine layered with the list of 2026-12-13 and one package by hand.
   deploy steam lutris RetroArch gamescope vkBasalt mangohud goverlay zsh
   INSTALLED="$BEFORE" feature remove

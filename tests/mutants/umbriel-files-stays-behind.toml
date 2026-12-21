@@ -1,0 +1,9 @@
+# Without the rule a Files window that is already open is only marked urgent
+# when a browser's "Show in folder" asks for it: the click seems to do nothing.
+name = "umbriel-files-stays-behind"
+file = "lucciola/system_files/usr/share/lucciola/umbriel/config.toml"
+old = '''match.app_id = '^org\.gnome\.Nautilus$'
+focus_on_activate = true'''
+new = '''match.app_id = '^org\.gnome\.Nautilus$'
+focus_on_activate = false'''
+must_fail = "bash tests/system-logic.test.sh"

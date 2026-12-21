@@ -340,7 +340,7 @@ for p in "${ROCM_DEV[@]}"; do
 done
 for lib in /usr/lib64/libamdhip64.so.* /usr/lib64/libamdocl64.so.*; do
   [[ -e "$lib" ]] || continue
-  if ldd "$lib" | grep -q 'not found'; then err "$lib no longer resolves after the ROCm trim"; exit 1; fi
+  if ! deps="$(ldd "$lib")" || grep -q 'not found' <<<"$deps"; then err "$lib no longer resolves after the ROCm trim"; exit 1; fi
 done
 # Every installed package must still have what it requires: rpm-ostree
 # re-solves the whole set on each layering, so one dangling requirement

@@ -26,18 +26,15 @@ KEYDIR="${XDG_DATA_HOME:-$HOME/.local/share}/keyrings"
 IMPORT=/usr/libexec/margine/keyring-import-legacy
 
 login_locked() {
-  # "true" / "false"; empty when the Secret Service does not answer. A few
-  # tries: oo7 0.7.0~beta takes its bus name before its collections exist
-  # (linux-credentials/oo7#581), so a daemon this call just started answers
-  # "Unknown object" for a moment.
-  local _ out
-  for _ in 1 2 3 4 5; do
-    out="$(busctl --user get-property org.freedesktop.secrets \
-      /org/freedesktop/secrets/aliases/default \
-      org.freedesktop.Secret.Collection Locked 2>/dev/null | awk '{print $2}')"
-    [[ -n "$out" ]] && { echo "$out"; return; }
-    sleep 1
-  done
+  # Since oo7 #594 the bus name is acquired after initialization.
+  # A failed read is unknown. Status must still show the recovery options.
+  local reply
+  reply="$(busctl --user --timeout=5s get-property org.freedesktop.secrets \
+    /org/freedesktop/secrets/aliases/default \
+    org.freedesktop.Secret.Collection Locked 2>/dev/null)" || return 0
+  case "$reply" in
+    "b true"|"b false") echo "${reply#b }" ;;
+  esac
 }
 
 # oo7-daemon's log since its last start (the credential line comes just

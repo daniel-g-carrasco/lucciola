@@ -41,7 +41,7 @@ keep() {
 }
 preinstall() { fp preinstall --user -y --noninteractive >"$T/last.log" 2>&1; }
 record()    { ostree config --repo="$INST/repo" --group=core get xa.preinstalled 2>/dev/null || echo "<none>"; }
-on_record() { record | tr ';' '\n' | grep -qx "app/org.test.$1/$ARCH/stable"; }
+on_record() { record | tr ';' '\n' | grep -x "app/org.test.$1/$ARCH/stable" >/dev/null; }
 here()      { [ -e "$INST/app/org.test.$1/$ARCH/stable/active" ]; }
 gone()      { ! here "$1"; }
 off_record() { ! on_record "$1"; }
