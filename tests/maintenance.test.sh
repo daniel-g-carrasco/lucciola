@@ -78,4 +78,38 @@ gsettings() {
 }
 [[ "$(gdm_setting picture uri)" == "file:///background with spaces" ]]
 if gdm_setting missing || gdm_setting bad; then exit 1; fi
+# Exercise the validator's live image check, including deployment selection.
+validator=build_files/40-spec-scripts/scripts/validate-margine-system
+image_check=$(sed -n '/^EXPECTED_GHCR_IMAGE=/p; /^BOOTED_IMAGE=/,/^fi  # IS_LIVE/{ /^fi  # IS_LIVE/!p; }' "$validator")
+rpm-ostree() {
+  printf '{"deployments":[{"staged":true,"container-image-reference":"%s"},{"booted":true,"container-image-reference":"%s"}]}\n' "$staged" "$booted"
+}
+bootc() { printf '{"status":{"booted":{"image":{"image":{"image":"%s"}}}}}\n' "$fallback"; }
+ok() { echo PASS; }
+bad() { echo FAIL; }
+warn() { echo WARN; }
+check_image() {
+  local booted=$1 expected=$2 fallback=${3:-} staged=other/image:stable result
+  [[ "$expected" == PASS ]] || staged="$repo:stable"
+  result=$(eval "$image_check")
+  if [[ "$result" != "$expected" ]]; then
+    echo "expected $expected for '$booted', got '$result'" >&2
+    exit 1
+  fi
+}
+repo=ghcr.io/daniel-g-carrasco/lucciola
+printf -v digest 'sha256:%064d' 1
+check_image "ostree-unverified-registry:$repo@$digest" PASS
+check_image "ostree-image-signed:docker://$repo:stable" PASS
+check_image "ostree-unverified-image:docker://$repo:fedora-kernel" PASS
+check_image "ostree-unverified-registry:$repo:stable" PASS
+check_image "$repo" PASS
+check_image "$repo:stable@$digest" PASS
+check_image "" WARN
+( image_check=${image_check//\$EUID/0}; check_image "" PASS "$repo@$digest" )
+check_image "ostree-unverified-registry:$repo-other@$digest" FAIL
+check_image "ostree-image-signed:docker://other.example/$repo:stable" FAIL
+check_image "other://$repo:stable" FAIL
+check_image "ostree-image-signed:docker://$repo:stable/foo" FAIL
+check_image "ostree-unverified-registry:$repo@sha256:abc" FAIL
 echo "maintenance checks passed"

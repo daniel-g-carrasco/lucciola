@@ -7,6 +7,10 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Fixed (2026-12-22)
+- The system check recognizes a VM booted from a registry digest and
+  checks the exact repository for both tagged and pinned images.
+
 ### Changed (2026-12-20)
 - A short power-button press requests suspend and respects sleep
   inhibitors. A later logind drop-in can override this default.

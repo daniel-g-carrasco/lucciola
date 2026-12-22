@@ -222,7 +222,15 @@ kernel_expected "$KVER" \
 BOOTED_IMAGE=$(rpm-ostree status --json 2>/dev/null | python3 -c '
 import json, sys
 booted = next(d for d in json.load(sys.stdin)["deployments"] if d.get("booted"))
-print(booted.get("container-image-reference", "").split("://")[-1])
+ref = booted.get("container-image-reference") or ""
+# The VM boots a registry digest without a docker:// prefix. This check
+# identifies the repository. The smoke probe verifies the signature.
+for prefix in ("ostree-unverified-registry:", "ostree-image-signed:docker://",
+               "ostree-unverified-image:docker://"):
+    if ref.startswith(prefix):
+        ref = ref[len(prefix):]
+        break
+print(ref)
 ' 2>/dev/null)
 if [[ -z "$BOOTED_IMAGE" && $EUID -eq 0 ]]; then
   BOOTED_IMAGE=$(bootc status --json 2>/dev/null | python3 -c '
@@ -232,7 +240,7 @@ print(json.load(sys.stdin)["status"]["booted"]["image"]["image"]["image"])
 fi
 if [[ -z "$BOOTED_IMAGE" ]]; then
   warn "could not read the booted image"
-elif [[ "$BOOTED_IMAGE" == "$EXPECTED_GHCR_IMAGE"[:@]* || "$BOOTED_IMAGE" == "$EXPECTED_GHCR_IMAGE" ]]; then
+elif [[ "$BOOTED_IMAGE" =~ ^"$EXPECTED_GHCR_IMAGE"(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[a-f0-9]{64})?$ ]]; then
   ok "booted from $BOOTED_IMAGE"
 else
   bad "booted from '$BOOTED_IMAGE' (expected $EXPECTED_GHCR_IMAGE)"
