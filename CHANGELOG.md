@@ -21,6 +21,11 @@ stable release is cut.
   does, until someone has looked.
 - When the image cannot be built or promoted, one issue says why and
   since when, and closes itself when it can again.
+- The guide names the page and the button of Lucciola System first, and
+  the terminal command after: the key's state, the app set, the developer
+  layer, updating, going back a version, the kernel switch, the disk
+  unlock with its PIN, the boot menu lock, the system check and the
+  problem report.
 
 ### Removed (2026-12-25)
 - perl-AutoLoader left the image: perl-Net-SSLeay 2.00 no longer

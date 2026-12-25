@@ -660,12 +660,12 @@ html[data-going="home"]::view-transition-new(root) { --arrive: -48px; }
       <li>
         <h3>Register Lucciola’s key</h3>
         <p>Restart once more. Before Lucciola starts, a blue screen appears: press a key within 10 seconds, choose Enroll MOK, Continue, and Yes, type the password <code>margine</code>, and choose Reboot. That screen uses a US keyboard layout.</p>
-        <p>If you miss it, the screen comes back at the next restart. This command makes it wait for you:</p>
+        <p>If you miss it, the screen comes back at the next restart. To see where you are, open Lucciola System, in the dock, and go to Startup &amp; Security: the Lucciola’s Key row says whether the key is registered or still waits for a restart. This command makes the screen wait for you:</p>
         <div class="cmd"><pre>ujust lucciola-secureboot enroll</pre><button type="button">Copy</button></div>
       </li>
       <li>
         <h3>Turn Secure Boot back on</h3>
-        <p>This command tells you whether the key is in place and what to do next:</p>
+        <p>In Lucciola System, Startup &amp; Security, the Lucciola’s Key row says Registered when the key is in place. In a terminal, this command says the same and what to do next:</p>
         <div class="cmd"><pre>ujust lucciola-secureboot</pre><button type="button">Copy</button></div>
         <p>Then restart into the firmware settings with <code>systemctl reboot --firmware-setup</code> and turn Secure Boot on. Leave the factory keys as they are.</p>
         <p class="note">If you prefer to keep Secure Boot off, <code>ujust lucciola-secureboot never</code> stops the reminders.</p>
@@ -707,12 +707,12 @@ html[data-going="home"]::view-transition-new(root) { --arrive: -48px; }
   <section id="g-apps" aria-labelledby="g-h-apps">
     <h2 id="g-h-apps">apps</h2>
     <p>Bazaar, the app store, installs apps from Flathub. They update on their own twice a day, except when the battery is low or the connection is metered.</p>
-    <p>A preinstalled app you remove stays removed: Lucciola remembers it and does not install it again. An app that leaves Lucciola’s default set stays on your PC. <code>ujust lucciola-slim</code> removes some of the larger apps in one go: it lists what it removes and asks before doing anything. <code>ujust lucciola-slim-restore</code> brings back the default apps you removed.</p>
+    <p>A preinstalled app you remove stays removed: Lucciola remembers it and does not install it again. An app that leaves Lucciola’s default set stays on your PC. To remove some of the larger apps in one go, open Lucciola System, Apps, and press Use on the Slim row: it lists what it removes and asks before doing anything. Restore, on the Stock row, brings back the default apps you removed. In a terminal, <code>ujust lucciola-slim</code> and <code>ujust lucciola-slim-restore</code> do the same.</p>
     <p>For developer tools, use a Toolbox: a Fedora container with its own <code>dnf</code>, where you install anything without touching the system.</p>
     <div class="cmd"><pre>toolbox create</pre><button type="button">Copy</button></div>
     <div class="cmd"><pre>toolbox enter</pre><button type="button">Copy</button></div>
     <p>Distrobox does the same with other distributions, such as Ubuntu or Arch.</p>
-    <p>One command adds the developer tools: VS Code, a C compiler, and Homebrew for command-line tools. It lists what it installs and asks first. Restart when it is done.</p>
+    <p>To add the developer tools, open Lucciola System, Features, and press Install on the Developer Layer row: VS Code, a C compiler, and Homebrew for command-line tools. It says what it installs and asks first. Restart when it is done. The row then shows what is in place, and Remove takes it away. In a terminal:</p>
     <div class="cmd"><pre>ujust lucciola-devmode</pre><button type="button">Copy</button></div>
     <p>Add <code>status</code> to see what is in place, or <code>remove</code> to take it away.</p>
     <p>Apps take the desktop’s colours, the palette Noctalia gives the bar and the panels: GTK and GNOME apps, Flathub ones included, and Qt apps such as EasyEffects. Restart an app after changing the palette. A few apps follow through a template of Noctalia’s own, turned on in Noctalia’s settings, Templates: Zen and Vesktop then follow by themselves, and Vesktop asks you once to choose the Noctalia theme in its settings, Themes. VS Code needs the Noctalia theme extension, Telegram an import of the theme file, Firefox the Pywalfox extension. Apps with no themes of their own, such as Bitwarden or Discord, follow light and dark only.</p>
@@ -731,7 +731,7 @@ html[data-going="home"]::view-transition-new(root) { --arrive: -48px; }
   <section id="g-updates" aria-labelledby="g-h-updates">
     <h2 id="g-h-updates">updates</h2>
     <p>Lucciola checks for updates every day. It downloads them in the background and prepares the new version next to the running one; a notification tells you when it is ready. The new version starts at your next restart, and Lucciola never restarts on its own. Lucciola System, in its Overview, shows which version runs, which one waits, and how the last automatic runs went: when one failed, it says why. A download glyph on the bar means a new version waits for a restart; a warning glyph, that an automatic update failed. Click either to open Lucciola System.</p>
-    <p>To update now, run:</p>
+    <p>To update now, open Lucciola System. When the Overview says Update Available, press Download Update; when it says Restart to Finish, press Restart Now. In a terminal:</p>
     <div class="cmd"><pre>ujust lucciola-update</pre><button type="button">Copy</button></div>
     <div class="cmd"><pre>systemctl reboot</pre><button type="button">Copy</button></div>
     <p><code>ujust lucciola-status</code> shows which version you run and whether a newer one is waiting.</p>
@@ -739,7 +739,7 @@ html[data-going="home"]::view-transition-new(root) { --arrive: -48px; }
 
   <section id="g-back" aria-labelledby="g-h-back">
     <h2 id="g-h-back">going back</h2>
-    <p>Every update keeps the previous version. If something goes wrong after an update, restart, tap ↓ while the boot menu shows, and choose the second entry. To stay on that version, run:</p>
+    <p>Every update keeps the previous version. If something goes wrong after an update and Lucciola still starts, open Lucciola System and, in the Overview, press Roll Back: the previous version starts at the next restart. If Lucciola does not start, restart, tap ↓ while the boot menu shows, and choose the second entry. To stay on that version, run:</p>
     <div class="cmd"><pre>sudo rpm-ostree rollback</pre><button type="button">Copy</button></div>
     <div class="cmd"><pre>systemctl reboot</pre><button type="button">Copy</button></div>
     <p>Going back a version changes the system only: your files, your settings, and the apps you added or removed meanwhile stay as they are.</p>
@@ -753,10 +753,10 @@ html[data-going="home"]::view-transition-new(root) { --arrive: -48px; }
   <section id="g-kernel" aria-labelledby="g-h-kernel">
     <h2 id="g-h-kernel">fedora’s kernel</h2>
     <p>Lucciola runs the CachyOS kernel. A second version, the same in everything else, runs Fedora’s own kernel: it starts on processors without x86-64-v3, and it is the way out if a CachyOS kernel update misbehaves on your PC. It is rebuilt with every update of the usual version.</p>
-    <p>To switch to it, run this command and restart:</p>
+    <p>To switch to it, open Lucciola System, Startup &amp; Security, press Switch to Fedora’s Kernel, and restart when the download is done. In a terminal:</p>
     <div class="cmd"><pre>ujust lucciola-kernel fedora</pre><button type="button">Copy</button></div>
     <div class="cmd"><pre>systemctl reboot</pre><button type="button">Copy</button></div>
-    <p><code>ujust lucciola-kernel</code> shows which kernel you run, and <code>ujust lucciola-kernel cachyos</code> brings the CachyOS kernel back. Your files, settings, and apps stay either way.</p>
+    <p>The same page shows which kernel you run; after the switch, its button reads Switch to the CachyOS Kernel. In a terminal, <code>ujust lucciola-kernel</code> shows which kernel you run, and <code>ujust lucciola-kernel cachyos</code> brings the CachyOS kernel back. Your files, settings, and apps stay either way.</p>
     <p class="note">If your disk unlocks through the TPM, the first start after a switch asks for the passphrase. Once it has started, run <code>ujust lucciola-tpm-unlock enable</code> and the TPM unlocks it again.</p>
     <p>On a processor without x86-64-v3, switch to Lucciola straight onto Fedora’s kernel: in step 2 of <a href="#g-install">switch to lucciola</a>, write <code>lucciola:fedora-kernel</code> in place of <code>lucciola:stable</code>. Fedora signs its own kernel, so it starts with Secure Boot on, and you can skip step 1.</p>
   </section>
@@ -772,20 +772,20 @@ html[data-going="home"]::view-transition-new(root) { --arrive: -48px; }
 
   <section id="g-unlock" aria-labelledby="g-h-unlock">
     <h2 id="g-h-unlock">disk unlock</h2>
-    <p>If your disk is encrypted, the TPM security chip can unlock it at startup, and you type only your login password. This needs Secure Boot on and Lucciola’s key registered.</p>
+    <p>If your disk is encrypted, the TPM security chip can unlock it at startup, and you type only your login password. This needs Secure Boot on and Lucciola’s key registered. In Lucciola System, Startup &amp; Security, press Let the TPM Unlock the Disk and type the disk passphrase. In a terminal:</p>
     <div class="cmd"><pre>ujust lucciola-tpm-unlock enable</pre><button type="button">Copy</button></div>
-    <p>On a laptop that travels, add a PIN: the TPM then unlocks the disk only after you type it at startup, so someone who has the laptop in hand cannot get the disk open. It is at least six characters; after a few wrong ones the TPM refuses every PIN for a while and the startup asks for the passphrase. Replace <code>pin</code> with <code>no-pin</code> to go back.</p>
+    <p>On a laptop that travels, add a PIN: the TPM then unlocks the disk only after you type it at startup, so someone who has the laptop in hand cannot get the disk open. It is at least six characters; after a few wrong ones the TPM refuses every PIN for a while and the startup asks for the passphrase. On the same page, press Ask a PIN at Startup; Stop Asking the PIN at Startup takes it away. In a terminal, run this command, or replace <code>pin</code> with <code>no-pin</code> to go back:</p>
     <div class="cmd"><pre>ujust lucciola-tpm-unlock pin</pre><button type="button">Copy</button></div>
-    <p>Then lock the boot menu, so that changing how the system starts takes a password. You choose it, at least eight letters and digits; the user name is <code>root</code>. Normal starts need no password, and neither does going back to a previous version.</p>
+    <p>Then lock the boot menu, so that changing how the system starts takes a password. You choose it, at least eight letters and digits; the user name is <code>root</code>. Normal starts need no password, and neither does going back to a previous version. On the same page, press Lock the Boot Menu. In a terminal:</p>
     <div class="cmd"><pre>ujust lucciola-grub-lock on</pre><button type="button">Copy</button></div>
-    <p>Replace <code>enable</code> or <code>on</code> with <code>status</code> to see where you are, or with <code>disable</code> or <code>off</code> to undo. The disk passphrase keeps working throughout.</p>
+    <p>The page shows where you are, in the rows Disk Unlock at Startup and Boot Menu Lock, and undoes both, with Ask the Passphrase at Startup Again and Remove the Lock. In a terminal, replace <code>enable</code> or <code>on</code> with <code>status</code> to see where you are, or with <code>disable</code> or <code>off</code> to undo. The disk passphrase keeps working throughout.</p>
   </section>
 
   <section id="g-help" aria-labelledby="g-h-help">
     <h2 id="g-h-help">help</h2>
-    <p>This command checks the system and lists anything out of place:</p>
+    <p>To check the system, open Lucciola System and, in the Overview, press Run System Check: it lists anything out of place. In a terminal:</p>
     <div class="cmd"><pre>ujust lucciola-doctor</pre><button type="button">Copy</button></div>
-    <p>To report a problem, run the command below. It writes a summary of your system to <code>lucciola-report.txt</code> in your home folder and opens the page for a new issue, where you attach the file.</p>
+    <p>To report a problem, open the main menu of Lucciola System and choose Report a Problem. It writes a summary of your system to <code>lucciola-report.txt</code> in your home folder, and Open Issue Page opens the page for a new issue, where you attach the file. In a terminal, this command does the same:</p>
     <div class="cmd"><pre>ujust lucciola-report</pre><button type="button">Copy</button></div>
     <p>Things to know:</p>
     <ul class="plain">
