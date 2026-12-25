@@ -4,8 +4,8 @@ name = "package-guard-ignores-removals"
 file = ".github/scripts/package-removal-guard.py"
 old = '''    for name in removed:
         if name not in expected:
-            why = '''
+            held = '''
 new = '''    for name in removed:
         if name not in expected and False:
-            why = '''
+            held = '''
 must_fail = "bash tests/package-removal-guard.test.sh"

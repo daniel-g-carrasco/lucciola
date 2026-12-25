@@ -11,6 +11,16 @@
   // outage. Rebasing when main moves is what makes the automation
   // self-sufficient: fresh checks, then Renovate merges on its own.
   rebaseWhen: 'behind-base-branch',
+  // scrcpy-pin-sha.yml adds the signed sha256 to Renovate's scrcpy branch,
+  // as github-actions[bot]. Renovate took that commit for a person's and
+  // left the branch alone for good: the pull request for 5.1 was still
+  // waiting when 5.2 came out (2026-12-25). Now Renovate rebases it and the
+  // workflow sets the hash again. A commit made with the workflow's token
+  // starts no checks: when the pull request is to be merged, close and reopen
+  // it, and they run on its last commit.
+  gitIgnoredAuthors: [
+    '41898282+github-actions[bot]@users.noreply.github.com',
+  ],
   // Archived Margine files (docs/history/, e.g. the live ISO's Containerfile)
   // are not maintained: no update PRs for them (2026-10-20). Setting
   // ignorePaths replaces the preset's list, so its entries are repeated.
