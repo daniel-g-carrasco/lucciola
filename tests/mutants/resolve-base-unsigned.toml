@@ -1,0 +1,8 @@
+# A base Universal Blue did not sign must stop the build, not be reported
+# and built on.
+name = "resolve-base-unsigned"
+file = ".github/scripts/resolve-base.sh"
+old = '''could be verified on the base image ${repo}@${digest}" >&2
+      exit 1'''
+new = '''could be verified on the base image ${repo}@${digest}" >&2'''
+must_fail = "bash tests/resolve-base.test.sh"

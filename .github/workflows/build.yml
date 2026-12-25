@@ -77,6 +77,7 @@ on:
       - '.github/smoke/**'
       - '.github/scripts/inject-gui-probe.sh'
       - '.github/workflows/stale-image-alarm.yml'
+      - '.github/scripts/base-age.sh'
       - '.github/workflows/upgrade-smoke.yml'
       - '.github/scripts/upgrade-smoke.py'
       - '.github/scripts/upgrade-matrix.py'
@@ -269,6 +270,11 @@ jobs:
           echo "${{ secrets.GITHUB_TOKEN }}" | podman login ghcr.io \
             -u "${{ github.actor }}" --password-stdin
 
+      - name: Install cosign (the base's signature)
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
+        with:
+          cosign-release: v3.1.7
+
       - name: Resolve the base image and the publish tag
         id: base
         # A build against a non-default base is an EXPERIMENT. It must
@@ -284,22 +290,21 @@ jobs:
         # the label only, and the build pulled the tag again, so the label
         # could name a base the image was not built on (review R9). Every
         # reader of the labels (base-watch, the kernel reserve, the /status
-        # page) relies on them matching. .github/scripts/resolve-base.sh.
+        # page) relies on them matching. The same script checks that
+        # Universal Blue signed that digest. .github/scripts/resolve-base.sh.
         env:
           BASE_OVERRIDE: ${{ github.event.inputs.base_image || '' }}
           CHUNKER: ${{ github.event.inputs.chunker || 'chunkah' }}
         run: |
           set -euo pipefail
-          DEFAULT_BASE="$(sed -nE 's/^ARG BASE_IMAGE=(.*)$/\1/p' Containerfile | head -1)"
           if [ -n "$BASE_OVERRIDE" ]; then
-            REF="$BASE_OVERRIDE"
+            REF="$BASE_OVERRIDE"; export TRIAL=true
             echo "publish_tag=trial" >> "$GITHUB_OUTPUT"
             echo "::notice::TRIAL build against $BASE_OVERRIDE (publishes :trial only)"
           else
-            REF="$DEFAULT_BASE"
+            REF="$(.github/scripts/resolve-base.sh --default)"
             echo "publish_tag=${CANDIDATE_TAG}" >> "$GITHUB_OUTPUT"
           fi
-          [ -n "$REF" ] || { echo "::error::no base image (ARG BASE_IMAGE missing from the Containerfile)"; exit 1; }
           command -v skopeo >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq skopeo; }
           RESOLVED="$(.github/scripts/resolve-base.sh "$REF")"
           echo "$RESOLVED" >> "$GITHUB_OUTPUT"

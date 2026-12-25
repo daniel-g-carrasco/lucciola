@@ -30,9 +30,9 @@ on:
         required: false
         default: "9"
       base_max_age_days:
-        description: "Age in days above which the upstream base image counts as stale"
+        description: "Age in days above which the base image, or the Fedora image under it, counts as stale"
         required: false
-        default: "14"
+        default: "7"
 
 permissions:
   contents: read
@@ -52,7 +52,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: build_files/system_files/usr/share/margine/kernel-reserve-tag
+          sparse-checkout: |
+            /build_files/system_files/usr/share/margine/kernel-reserve-tag
+            /.github/scripts/
+            /Containerfile
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
@@ -213,63 +216,61 @@ jobs:
 
       - name: Inspect the upstream base image and measure its age
         id: base
-        # Lucciola is FROM ghcr.io/ublue-os/silverblue-main:45, which
-        # Universal Blue rebuilds daily. A tag that quietly stops being
-        # refreshed would have every Lucciola build after it silently ship
-        # an ageing base, so 14 days without a refresh is an alarm, and
-        # the tag disappearing is its own alarm, never a silent pass
-        # (that is how the -dx retirement would have shown up).
+        # A tag that quietly stops being refreshed would have every Lucciola
+        # build after it ship an ageing base, so a week without a refresh is
+        # an alarm (it was 14 days until 2026-12-26; in December a new base
+        # came every one or two days), and the tag disappearing is its own
+        # alarm, never a silent pass. So is a base that is still rebuilt, on
+        # a Fedora image that has stopped: .github/scripts/base-age.sh.
         env:
-          BASE_IMAGE: ghcr.io/ublue-os/silverblue-main:45
-          BASE_MAX_AGE: ${{ inputs.base_max_age_days || '14' }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        continue-on-error: true
+          BASE_MAX_AGE: ${{ inputs.base_max_age_days || '7' }}
         run: |
           set -euo pipefail
-          echo "image=$BASE_IMAGE" >> "$GITHUB_OUTPUT"
-          if ! RAW="$(skopeo inspect --no-tags "docker://${BASE_IMAGE}" 2>&1)"; then
-            echo "::warning::could not inspect ${BASE_IMAGE}: ${RAW##*$'\n'}"
-            echo "state=gone" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          CREATED="$(jq -r '.Created // empty' <<<"$RAW")"
-          VERSION="$(jq -r '.Labels["org.opencontainers.image.version"] // "?"' <<<"$RAW")"
-          [ -n "$CREATED" ] || { echo "state=gone" >> "$GITHUB_OUTPUT"; exit 0; }
-          AGE_DAYS=$(( ( $(date -u +%s) - $(date -u -d "$CREATED" +%s) ) / 86400 ))
-          echo "Base: $BASE_IMAGE  version $VERSION  created ${CREATED:0:10}  age ${AGE_DAYS}d (threshold ${BASE_MAX_AGE}d)"
-          {
-            echo "age=$AGE_DAYS"
-            echo "version=$VERSION"
-            echo "threshold=$BASE_MAX_AGE"
-            echo "state=$([ "$AGE_DAYS" -gt "$BASE_MAX_AGE" ] && echo stale || echo fresh)"
-          } >> "$GITHUB_OUTPUT"
+          BASE_IMAGE="$(.github/scripts/resolve-base.sh --default)"
+          .github/scripts/base-age.sh "$BASE_IMAGE" "$BASE_MAX_AGE" | tee -a "$GITHUB_OUTPUT"
 
       - name: Notify ntfy about the base image
-        if: steps.base.outputs.state == 'stale' || steps.base.outputs.state == 'gone'
+        id: base_alarm
+        if: steps.base.outputs.state != 'fresh'
         env:
           NTFY_URL: ${{ secrets.NTFY_TOPIC_URL }}
           STATE: ${{ steps.base.outputs.state }}
           AGE: ${{ steps.base.outputs.age }}
+          SOURCE: ${{ steps.base.outputs.source }}
+          SOURCE_AGE: ${{ steps.base.outputs.source_age }}
           IMAGE: ${{ steps.base.outputs.image }}
         run: |
           set -euo pipefail
+          PRIO="high"; TAGS="hourglass,package"
+          case "$STATE" in
+            stale)
+              TITLE="The upstream base is ${AGE} days old"
+              MSG="${IMAGE} has not been refreshed in ${AGE} days, and Fedora's updates with it. Either upstream is stuck or the tag is being wound down." ;;
+            source-stale)
+              TITLE="The Fedora image under the base is ${SOURCE_AGE} days old"
+              MSG="${IMAGE} was rebuilt ${AGE} days ago, on ${SOURCE}. The Fedora image Universal Blue builds from has stopped, and its updates with it." ;;
+            source-unknown)
+              TITLE="The base no longer says what it was built from"
+              MSG="${IMAGE} has no dated Fedora version in its manifest: its source can stop without this alarm noticing. See .github/scripts/base-age.sh." ;;
+            *)
+              TITLE="The upstream base image cannot be read"
+              MSG="${IMAGE} no longer inspects. If Universal Blue has retired the tag, every future Lucciola build is blocked until the FROM moves."
+              PRIO="urgent"; TAGS="rotating_light,package" ;;
+          esac
+          echo "title=$TITLE" >> "$GITHUB_OUTPUT"
           [ -n "${NTFY_URL:-}" ] || { echo "NTFY_TOPIC_URL secret not set, skipping notification."; exit 0; }
-          if [ "$STATE" = "gone" ]; then
-            TITLE="The upstream base image cannot be read"
-            MSG="${IMAGE} no longer inspects. If Universal Blue has retired the tag, every future Lucciola build is blocked until the FROM moves."
-            PRIO="urgent"; TAGS="rotating_light,package"
-          else
-            TITLE="The upstream base is ${AGE} days old"
-            MSG="${IMAGE} has not been refreshed in ${AGE} days. Universal Blue rebuilds main daily; either upstream is stuck or the tag is being wound down."
-            PRIO="high"; TAGS="hourglass,package"
-          fi
           curl -fsS -X POST -H "Title: ${TITLE}" -H "Priority: ${PRIO}" -H "Tags: ${TAGS}" -d "${MSG}" "$NTFY_URL" >/dev/null
 
       - name: Fail the run while something is stale
         # Deliberate: this run stays red every day until a fresh image is
         # published. The red X in the Actions list and GitHub's e-mail are
         # the channel that does not depend on ntfy being alive.
-        if: steps.age.outputs.state != 'fresh' || steps.base.outputs.state == 'stale' || steps.base.outputs.state == 'gone' || steps.reserve.outputs.state == 'lagging' || steps.reserve.outputs.state == 'missing'
+        # always(): a failed ntfy call must not take the red run with it.
+        env:
+          BASE_STATE: ${{ steps.base.outputs.state }}
+          BASE_TITLE: ${{ steps.base_alarm.outputs.title || 'The base image could not be checked' }}
+          BASE_IMAGE: ${{ steps.base.outputs.image }}
+        if: always() && (steps.age.outputs.state != 'fresh' || steps.base.outputs.state != 'fresh' || steps.reserve.outputs.state == 'lagging' || steps.reserve.outputs.state == 'missing')
         run: |
           if [ "${{ steps.age.outputs.state }}" != "fresh" ]; then
             echo "::error::ghcr.io/lucciola:stable is ${{ steps.age.outputs.age }} days old (state: ${{ steps.age.outputs.state }})"
@@ -278,14 +279,13 @@ jobs:
             lagging) echo "::error::the kernel reserve ${{ steps.reserve.outputs.image }} is not built for the current :stable" ;;
             missing) echo "::error::the kernel reserve ${{ steps.reserve.outputs.image }} cannot be inspected" ;;
           esac
-          case "${{ steps.base.outputs.state }}" in
-            gone)  echo "::error::upstream base ${{ steps.base.outputs.image }} cannot be inspected: the -dx tag may have been retired" ;;
-            stale) echo "::error::upstream base ${{ steps.base.outputs.image }} is ${{ steps.base.outputs.age }} days old, past the ${{ steps.base.outputs.threshold }}-day threshold" ;;
-          esac
+          if [ "$BASE_STATE" != "fresh" ]; then
+            echo "::error::$BASE_TITLE ($BASE_IMAGE)"
+          fi
           exit 1
 
       - name: Report a fresh image and base
-        if: steps.age.outputs.state == 'fresh' && steps.base.outputs.state != 'stale' && steps.base.outputs.state != 'gone' && steps.reserve.outputs.state != 'lagging' && steps.reserve.outputs.state != 'missing'
+        if: steps.age.outputs.state == 'fresh' && steps.base.outputs.state == 'fresh' && steps.reserve.outputs.state != 'lagging' && steps.reserve.outputs.state != 'missing'
         run: |
           echo ":stable is ${{ steps.age.outputs.age }} days old, within the ${{ steps.age.outputs.threshold }}-day threshold."
-          echo "Upstream base: ${{ steps.base.outputs.image }} version ${{ steps.base.outputs.version || '?' }}, ${{ steps.base.outputs.age || '?' }} days old."
+          echo "Upstream base: ${{ steps.base.outputs.image }}, ${{ steps.base.outputs.age }} days old, on ${{ steps.base.outputs.source }}."

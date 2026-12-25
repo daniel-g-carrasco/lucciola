@@ -358,6 +358,13 @@ jobs:
           python3 -c 'import yaml' 2>/dev/null || pip install --quiet pyyaml
           bash tests/resolve-base.test.sh
 
+      - name: A base that stopped moving is reported
+        # Its own age and that of the Fedora image under it. See
+        # tests/base-age.test.sh.
+        run: |
+          python3 -c 'import yaml' 2>/dev/null || pip install --quiet pyyaml
+          bash tests/base-age.test.sh
+
       - name: Margine's ISO tooling stays archived
         # live-env/, tools/iso-builder and tools/bench built and tested
         # Margine; they live in docs/history/margine/ and nothing that runs

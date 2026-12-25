@@ -123,7 +123,7 @@ jobs:
           if [ "$EVENT" = workflow_dispatch ]; then
             # Test: this ref, the Containerfile's base as it is now.
             REF="$SHA"; PUBLIC=false; PUSH_TAG="${TAG}-test"; STABLE_DIGEST=""
-            BASE_NAME="$(sed -nE 's/^ARG BASE_IMAGE=(.*)$/\1/p' Containerfile | head -1)"
+            BASE_NAME="$(.github/scripts/resolve-base.sh --default)"
             BASE_DIGEST="$(skopeo inspect --no-tags "docker://${BASE_NAME}" --format '{{.Digest}}')"
             VERSION="${PUSH_TAG}.${YMD}"
           else
