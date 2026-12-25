@@ -7,6 +7,12 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Security (2026-12-26)
+- The image installs the fixes Fedora rates critical or important even
+  when the base has not picked them up yet. The first ones are for hplip
+  (printers and scanners) and realmd. The kernel and the boot loader
+  still get theirs with the base.
+
 ### Security (2026-12-25)
 - The build checks Universal Blue's signature on the base image before
   building on it, and stops when it is missing.
