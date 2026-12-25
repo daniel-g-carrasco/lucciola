@@ -7,6 +7,10 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Removed (2026-12-25)
+- perl-AutoLoader left the image: perl-Net-SSLeay 2.00 no longer
+  requires it and nothing else in the image uses it.
+
 ### Fixed (2026-12-22)
 - The system check recognizes a VM booted from a registry digest and
   checks the exact repository for both tagged and pinned images.

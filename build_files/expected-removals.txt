@@ -18,20 +18,4 @@
 # be deleted, so this file never becomes a permanent allowlist. Added
 # packages are only reported, in the step summary.
 
-desktop-backgrounds-gnome  2026-12-15  Fedora's wallpapers; Universal Blue's base became a Fedora Remix (ublue-os/main pull request 3187); Lucciola sets its own
-distribution-gpg-keys  2026-12-15  Universal Blue's base became a Fedora Remix (ublue-os/main pull request 3187); keys for mock and similar tools, which the image does not ship
-f45-backgrounds-base  2026-12-15  Fedora's wallpapers; Universal Blue's base became a Fedora Remix (ublue-os/main pull request 3187)
-f45-backgrounds-gnome  2026-12-15  Fedora's wallpapers; Universal Blue's base became a Fedora Remix (ublue-os/main pull request 3187)
-f45-backgrounds-gnome-time-of-day  2026-12-15  Fedora's wallpapers; Universal Blue's base became a Fedora Remix (ublue-os/main pull request 3187)
-fedora-bookmarks  2026-12-15  Fedora's browser presets; Universal Blue's base became a Fedora Remix (ublue-os/main pull request 3187)
-fedora-chromium-config  2026-12-15  Fedora's browser presets; Universal Blue's base became a Fedora Remix (ublue-os/main pull request 3187)
-fedora-chromium-config-gnome  2026-12-15  Fedora's browser presets; Universal Blue's base became a Fedora Remix (ublue-os/main pull request 3187)
-fedora-logos  2026-12-15  Universal Blue's base became a Fedora Remix (ublue-os/main pull request 3187): generic-logos instead; Lucciola's branding passes on it
-fedora-logos-httpd  2026-12-15  goes with fedora-logos (generic-logos-httpd instead)
-fedora-workstation-backgrounds  2026-12-15  Fedora's wallpapers; Universal Blue's base became a Fedora Remix (ublue-os/main pull request 3187)
-julietaula-montserrat-fonts  2026-12-15  came with Fedora's wallpapers and branding; nothing in Lucciola uses it
-kde-filesystem  2026-12-15  goes with kf6-kimageformats
-kf6-filesystem  2026-12-15  goes with kf6-kimageformats
-kf6-karchive  2026-12-15  goes with kf6-kimageformats
-kf6-kimageformats  2026-12-15  came only for f45-backgrounds-base (JXL wallpapers); goes with them
-python3-libdnf5  2026-12-15  Universal Blue's base became a Fedora Remix (ublue-os/main pull request 3187); nothing in the image imports it
+perl-AutoLoader  2026-12-25  came with the base for perl-Net-SSLeay 1.96; Fedora's 2.00 no longer requires it, and nothing else in the image does
