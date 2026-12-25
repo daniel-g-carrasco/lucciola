@@ -7,7 +7,14 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Security (2026-12-25)
+- The build checks Universal Blue's signature on the base image before
+  building on it, and stops when it is missing.
+
 ### Changed (2026-12-25)
+- The daily alarm reports a base that has not moved for a week (it was
+  two), and one that Universal Blue still rebuilds on a Fedora image that
+  has not moved for a week.
 - A library, Perl or Python module that Universal Blue's base no longer
   needs, and that nothing in Lucciola names, no longer holds back the
   image and its security updates. Any other package that leaves still

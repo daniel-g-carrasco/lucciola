@@ -113,8 +113,7 @@ jobs:
           command -v skopeo >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq skopeo; }
           # The base is whatever the Containerfile defaults to, so this
           # survives the base switch without another edit.
-          BASE="$(sed -n 's/^ARG BASE_IMAGE=//p' Containerfile | head -1)"
-          [ -n "$BASE" ] || { echo "::error::ARG BASE_IMAGE not found in Containerfile"; exit 1; }
+          BASE="$(.github/scripts/resolve-base.sh --default)"
           echo "base image: $BASE"
           if ! BASE_RAW="$(skopeo inspect --no-tags "docker://${BASE}" 2>&1)"; then
             echo "::warning::cannot inspect ${BASE}: ${BASE_RAW}. Nothing dispatched (stale-image-alarm owns this case)."
