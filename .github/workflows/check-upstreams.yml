@@ -99,36 +99,19 @@ jobs:
           MONTH="$(date -u +%Y-%m)"
           TITLE="Upstream review due ($MONTH)"
 
-          # If an open issue with the same title already exists
-          # (re-dispatch on same month, or last month's still open),
-          # post the latest report as a comment instead of churning
-          # duplicate issues.
-          EXISTING=$(gh issue list --state open --label upstream-review \
-                        --search "in:title \"Upstream review due\"" \
-                        --json number,title --jq '.[0].number')
-
-          BODY=$(cat <<EOF
+          cat > body.md <<EOF
           ${REPORT}
 
           ---
 
-          _Auto-opened by [\`check-upstreams.yml\`](.github/workflows/check-upstreams.yml) run #${{ github.run_id }}._
+          _Auto-opened by [\`check-upstreams.yml\`](.github/workflows/check-upstreams.yml) [this run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})._
           _See docs/upstream-inspirations.md for both local checks._
           _Review patch conflicts and reverse matches against the release before dropping a patch. A conflict alone does not prove a fix._
           _When you've reviewed and the upstream changes are accounted for, bump the "Last reviewed" date in \`docs/upstream-inspirations.md\` and close this issue._
           EOF
-          )
-
-          if [[ -n "${EXISTING:-}" ]]; then
-            echo "Existing tracking issue #$EXISTING — appending comment"
-            gh issue comment "$EXISTING" --body "$BODY"
-          else
-            echo "Creating new tracking issue"
-            gh issue create \
-              --title "$TITLE" \
-              --label upstream-review \
-              --body "$BODY"
-          fi
+          # Last month's review is closed: this report counts from the same
+          # "Last reviewed" dates and holds what was left in it.
+          .github/scripts/tracking-issue.sh open "$TITLE" body.md upstream-review
 
       - name: Notify ntfy (optional)
         # Skipped silently if NTFY_TOPIC_URL secret isn't set in this

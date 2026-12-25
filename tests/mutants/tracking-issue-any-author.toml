@@ -1,0 +1,7 @@
+# On a public repository anyone can open an issue called "Image build
+# blocked": a pipeline that takes it for its own writes to it, or closes it.
+name = "tracking-issue-any-author"
+file = ".github/scripts/tracking-issue.sh"
+old = '''select(.author.is_bot and .author.login == "app/github-actions") | '''
+new = ''''''
+must_fail = "bash tests/tracking-issue.test.sh"

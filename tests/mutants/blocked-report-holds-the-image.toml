@@ -1,0 +1,8 @@
+# The report of a blocked build must not block one: smoke-boot promotes only
+# a run that ended in success.
+name = "blocked-report-holds-the-image"
+file = ".github/workflows/build.yml"
+old = '''    # that ended in success.
+    continue-on-error: true'''
+new = '''    # that ended in success.'''
+must_fail = "bash tests/tracking-issue.test.sh"

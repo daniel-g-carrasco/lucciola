@@ -2,7 +2,10 @@
 # The package-removal guard (.github/scripts/package-removal-guard.py) on
 # package lists: identical lists pass; a package gone from the new image
 # fails when enforced and is a warning otherwise; an expected, dated
-# removal passes; a line past its window fails; a line whose package is
+# removal passes; a line past its window allows nothing and is a warning; a
+# leftover dependency the base dropped is accepted without a line, anything
+# with a command, a plugin, nobody requiring it or a mention in our sources
+# is not; a line whose package is
 # still there, or already gone from both images, is a note within the
 # window; additions are reported; a malformed or future-dated line is an
 # error whatever the mode; with the base's packages, a removal says whether
@@ -51,12 +54,21 @@ guard --enforce
 check "an expected, dated removal passes (rc $RC)"                           [ "$RC" = 0 ]
 check "...and the summary says why"                                           says "removed as expected"
 
+lists "a b" "a b nautilus"; expect "nautilus 2026-10-06 two weeks ago"
+guard --enforce
+check "a line on its fourteenth day still serves (rc $RC)"                  [ "$RC" = 0 ]
 lists "a b" "a b nautilus"; expect "nautilus 2026-10-01 long ago"
 guard --enforce
-check "a line past the 14-day window fails (rc $RC)"                         [ "$RC" = 1 ]
-check "...asking to delete it"                                                says "delete the line"
+check "a line past the 14-day window allows nothing (rc $RC)"               [ "$RC" = 1 ]
+check "...the package is an unexpected removal again"                         says "^::error::nautilus is in the published image"
+check "...and the line is to be deleted"                                      says "^::warning::.*allows nothing any more, delete it"
 guard --enforce --grace-days 30
 check "...the window is a parameter (30 days: rc $RC)"                      [ "$RC" = 0 ]
+
+lists "a b" "a b"; expect "nautilus 2026-10-01 long ago"
+guard --enforce
+check "a leftover line past the window does not hold back the image (rc $RC)" [ "$RC" = 0 ]
+check "...and is a warning"                                                   says "^::warning::.*allows nothing any more, delete it"
 
 lists "a b nautilus" "a b nautilus"; expect "nautilus 2026-10-18 soon"
 guard --enforce
@@ -92,8 +104,8 @@ lists "a b" "a b nautilus kernel-tools"; expect "# nothing"
 printf '%s\n' a b nautilus > "$T/base"
 guard --enforce --base-packages "$T/base"
 check "with the base's packages, unexpected removals still fail (rc $RC)"   [ "$RC" = 1 ]
-check "...one the base no longer has: the base dropped it"                    says "kernel-tools is in the published image.*most likely the base dropped it"
-check "...and its line comes with the reason"                                 says "'kernel-tools 2026-10-20 dropped by the base image'"
+check "...one the base does not have: not removed by this build"              says "kernel-tools is in the published image.*does not have it either"
+check "...and its line comes with the reason"                                 says "'kernel-tools 2026-10-20 not in the base image'"
 check "...one the base still has: this build removed it"                      says "nautilus is in the published image.*still has it: this build removed it"
 check "...and its line still asks why"                                        says "'nautilus 2026-10-20 <why>'"
 guard --enforce
@@ -105,6 +117,115 @@ check "...kernel modules in the base's list count by their module"           say
 lists "a" "a"; expect "# nothing"
 guard --base-packages "$T/nope"
 check "a base list that cannot be read is an error (rc $RC)"                 [ "$RC" = 2 ]
+
+# --- a leftover dependency needs no line --------------------------------------
+fact() { printf '%s\tfile\t%s\t%s\n' "$1" "$2" "$3"; }
+needs() { printf '%s\trequired-by\t%s\n' "$1" "$2"; }
+mkdir -p "$T/src/build_files"; echo 'dnf5 -y install podman' > "$T/src/build_files/install.sh"
+printf '%s\n' a b > "$T/base"
+leftover() {  # leftover <name> < facts: the name left the image and the base (never at the end of a pipe: RC would be lost)
+  cat > "$T/facts"; lists "a b" "a b $1"
+  guard --enforce --base-packages "$T/base" --facts "$T/facts" --sources "$T/src/build_files"
+}
+expect "# nothing"
+autoloader() {
+  fact perl-AutoLoader -rw-r--r-- /usr/share/perl5/AutoLoader.pm
+  fact perl-AutoLoader -rw-r--r-- /usr/share/man/man3/AutoLoader.3pm.gz
+  fact perl-AutoLoader -rw-r--r-- /usr/share/doc/perl-AutoLoader/README
+}
+leftover perl-AutoLoader < <(autoloader; needs perl-AutoLoader perl-Net-SSLeay)
+check "a Perl module nothing needs any more is accepted (rc $RC)"            [ "$RC" = 0 ]
+check "...and reported, with who required it"                                 says "^::notice::perl-AutoLoader: .*perl-Net-SSLeay required it"
+check "...the summary lists it as removed"                                    grep -qx perl-AutoLoader "$T/summary.md"
+leftover graphviz-libs < <(fact graphviz-libs lrwxrwxrwx /usr/lib64/libcgraph.so.8; fact graphviz-libs drwxr-xr-x /usr/share/doc/graphviz
+  needs graphviz-libs ImageMagick-libs)
+check "...and so is a library (rc $RC)"                                      [ "$RC" = 0 ]
+
+leftover perl-AutoLoader < <(autoloader)
+check "a module nobody required still needs its line (rc $RC)"               [ "$RC" = 1 ]
+check "...and the reason is given"                                            says "Not accepted on its own: no package required it"
+{ autoloader; needs perl-AutoLoader perl-Net-SSLeay; } > "$T/facts"
+lists "a b" "a b perl-AutoLoader"
+guard --enforce --facts "$T/facts" --sources "$T/src/build_files"
+check "...one whose base is not known too (rc $RC)"                          [ "$RC" = 1 ]
+printf '%s\n' a b perl-AutoLoader > "$T/base-has-it"
+guard --enforce --base-packages "$T/base-has-it" --facts "$T/facts" --sources "$T/src/build_files"
+check "...one this build removed too (rc $RC)"                               [ "$RC" = 1 ]
+guard --enforce --base-packages "$T/base" --facts "$T/facts"
+check "...one nobody looked for in the sources too (rc $RC)"                 [ "$RC" = 1 ]
+guard --enforce --base-packages "$T/base" --sources "$T/src/build_files"
+check "...one without facts too (rc $RC)"                                    [ "$RC" = 1 ]
+
+for held in /usr/bin/toolbox /etc/profile.d/toolbox.sh /usr/lib/systemd/system/x.service \
+            /usr/lib/udev/rules.d/60-x.rules /usr/lib64/gstreamer-1.0/libgstx.so \
+            /usr/lib64/security/pam_x.so /usr/lib64/libnss_x.so.2 /usr/share/applications/x.desktop; do
+  leftover x < <(fact x -rwxr-xr-x "$held"; needs x podman)
+  check "a package holding $held still needs its line (rc $RC)"              [ "$RC" = 1 ]
+  check "...and the file is named"                                            says "more than libraries and modules: $held"
+done
+
+{ fact openh264 -rwxr-xr-x /usr/lib64/libopenh264.so.7; needs openh264 ffmpeg-libs; } > "$T/openh264"
+echo 'dnf5 -y swap openh264 noopenh264' > "$T/src/build_files/install.sh"
+leftover openh264 < "$T/openh264"
+check "a library our sources name still needs its line (rc $RC)"             [ "$RC" = 1 ]
+check "...and the name is given"                                              says "our sources name openh264"
+echo 'python3 -c "import libdnf5"' > "$T/src/build_files/install.sh"
+leftover python3-libdnf5 < <(fact python3-libdnf5 -rw-r--r-- /usr/lib64/python3.15/site-packages/libdnf5/base.py; needs python3-libdnf5 dnf5-tools)
+check "...a Python module by the name it is imported with (rc $RC)"          [ "$RC" = 1 ]
+echo 'use Foo::Bar;' > "$T/src/build_files/install.sh"
+leftover perl-Foo-Bar < <(fact perl-Foo-Bar -rw-r--r-- /usr/share/perl5/vendor_perl/Foo/Bar.pm; needs perl-Foo-Bar perl-Baz)
+check "...a Perl module too (rc $RC)"                                        [ "$RC" = 1 ]
+echo 'cp /usr/share/doc/samples/one /etc/one' > "$T/src/build_files/install.sh"
+leftover holds-samples < <(fact holds-samples -rw-r--r-- /usr/share/doc/samples/one; needs holds-samples podman)
+check "...a file by its path (rc $RC)"                                       [ "$RC" = 1 ]
+echo 'cp -r /usr/share/doc/samples /etc/samples' > "$T/src/build_files/install.sh"
+leftover holds-samples < <(fact holds-samples drwxr-xr-x /usr/share/doc/samples; needs holds-samples podman)
+check "...a folder by its path (rc $RC)"                                     [ "$RC" = 1 ]
+echo 'dnf5 install holds-samples-extra my-holds-samples' > "$T/src/build_files/install.sh"
+leftover holds-samples < <(fact holds-samples drwxr-xr-x /usr/share/doc/samples; needs holds-samples podman)
+check "...but not a longer name that has it inside (rc $RC)"                 [ "$RC" = 0 ]
+echo 'ctypes.CDLL("libnuma.so.1")' > "$T/src/build_files/install.sh"
+leftover numactl-libs < <(fact numactl-libs lrwxrwxrwx /usr/lib64/libnuma.so.1; needs numactl-libs rocm-runtime)
+check "...and a library by its file's name (rc $RC)"                         [ "$RC" = 1 ]
+mkdir -p "$T/src/build_files/deep/er"; echo 'use if 1, "y";' > "$T/src/build_files/deep/er/z.pl"; : > "$T/src/build_files/install.sh"
+perl_if() { fact perl-if -rw-r--r-- /usr/share/perl5/if.pm; needs perl-if perl-Net-SSLeay; }
+leftover perl-if < <(perl_if)
+check "...in any folder of the sources (rc $RC)"                             [ "$RC" = 1 ]
+printf '%s\n' '# if it is there, click it from the menu: no __pycache__, no if' 'import re; it is from click, no if' >  "$T/src/build_files/deep/er/z.pl"
+leftover perl-if < <(perl_if)
+check "a module called like a common word is not found in every text (rc $RC)" [ "$RC" = 0 ]
+click() { fact python3-click -rw-r--r-- /usr/lib/python3.15/site-packages/click/core.py; needs python3-click python3-typer
+  fact python3-click -rw-r--r-- /usr/lib/python3.15/site-packages/__pycache__/click.cpython-315.pyc; }
+leftover python3-click < <(click)
+check "...nor a Python one (rc $RC)"                                         [ "$RC" = 0 ]
+for load in 'import click' 'import os, click' 'from click.core import x' 'importlib.import_module("click")' 'python3 -m click' 'python3dist(click)' \
+            'import os as o, click' 'try: import click' 'find_spec("click")' 'python3 -mclick' "python3 -c 'import click'"; do
+  echo "$load" > "$T/src/build_files/deep/er/z.pl"; leftover python3-click < <(click)
+  check "...but it is by: $load (rc $RC)"                                    [ "$RC" = 1 ]
+done
+for load in 'require if;' 'perl -Mif=x -e 1' 'dnf5 install "perl(if)"' "require 'if.pm';" 'PERL5OPT=-Mif x' 'use base qw(if);' "perl -e 'use if 1, 2'"; do
+  echo "$load" > "$T/src/build_files/deep/er/z.pl"; leftover perl-if < <(perl_if)
+  check "...and a Perl one by: $load (rc $RC)"                               [ "$RC" = 1 ]
+done
+echo 'import re' > "$T/src/build_files/deep/er/z.py"
+leftover perl-re < <(fact perl-re -rw-r--r-- /usr/lib64/perl5/re.pm; needs perl-re perl-Net-SSLeay)
+check "a Python import is not one of the Perl module of that name (rc $RC)"  [ "$RC" = 0 ]
+rm -r "$T/src/build_files/deep"; echo 'perl-if 2026-10-01 long ago' > "$T/src/build_files/expected-removals.txt"
+mv "$T/expected" "$T/keep"; ln -s "$T/src/build_files/expected-removals.txt" "$T/expected"
+leftover perl-if < <(perl_if)
+check "the expected-removals file is not one of our mentions (rc $RC)"       [ "$RC" = 0 ]
+rm "$T/expected" "$T/src/build_files/expected-removals.txt"; mv "$T/keep" "$T/expected"
+echo 'x file' > "$T/facts"; guard --base-packages "$T/base" --facts "$T/facts" --sources "$T/src/build_files"
+check "facts that are not facts are an error (rc $RC)"                       [ "$RC" = 2 ]
+cp "$T/openh264" "$T/facts"; guard --base-packages "$T/base" --facts "$T/facts" --sources "$T/nope"
+check "sources that are not there are an error (rc $RC)"                     [ "$RC" = 2 ]
+
+if command -v rpm > /dev/null && rpm -q bash > /dev/null 2>&1; then
+  bash "$ROOT/.github/scripts/package-facts.sh" bash no-such-package > "$T/facts"
+  check "package-facts.sh: what a real package holds"                         grep -qP '^bash\tfile\t-rwxr-xr-x\t/usr/bin/bash$' "$T/facts"
+  check "...and who requires it"                                              grep -qP '^bash\trequired-by\t(?!bash$)\S+$' "$T/facts"
+  check "...and nothing else"                                                 bash -c "! grep -vqP '^bash\t(file\t[-a-zA-Z]{10}\t/.*|required-by\t\S+)$' '$T/facts'"
+fi
 
 lists "a" "a"; expect "nautilus"
 guard
@@ -150,6 +271,14 @@ else:
         bad.append("the guard enforces on builds that publish :candidate (steps.base.outputs.publish_tag)")
     if "expected-removals.txt" not in run or "GITHUB_STEP_SUMMARY" not in run:
         bad.append("the guard reads build_files/expected-removals.txt and writes the step summary")
+    if "package-facts.sh" not in run or "--facts" not in run or "--sources Containerfile build_files lucciola" not in run:
+        bad.append("the guard gets the removed packages' facts and the sources the image is built from")
+    elif not run.index("package-facts.sh") < run.index("podman rmi"):
+        bad.append("the facts are read before the published image is removed")
+    if "comm -23 published-packages.txt new-packages.txt" not in run:
+        bad.append("the facts are asked for the packages that are gone")
+    if '"$PUBLISHED" /facts.sh "${GONE[@]}"' not in run:
+        bad.append("the facts are read in the published image, which still has them")
     if "podman rmi" not in run:
         bad.append("the pulled published image must be removed again (disk)")
     if "--base-packages" in run and ("--pull=never" not in run or "steps.base.outputs.base" not in str(env.get("BASE", ""))):

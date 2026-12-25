@@ -7,6 +7,14 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Changed (2026-12-25)
+- A library, Perl or Python module that Universal Blue's base no longer
+  needs, and that nothing in Lucciola names, no longer holds back the
+  image and its security updates. Any other package that leaves still
+  does, until someone has looked.
+- When the image cannot be built or promoted, one issue says why and
+  since when, and closes itself when it can again.
+
 ### Removed (2026-12-25)
 - perl-AutoLoader left the image: perl-Net-SSLeay 2.00 no longer
   requires it and nothing else in the image uses it.

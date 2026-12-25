@@ -1,0 +1,7 @@
+# gh's own filter finds none of the pipeline's issues without a label: each
+# report would open a new one and none would ever be closed.
+name = "tracking-issue-asks-the-app"
+file = ".github/scripts/tracking-issue.sh"
+old = '''gh issue list --state open --limit 200'''
+new = '''gh issue list --state open --app github-actions --limit 200'''
+must_fail = "bash tests/tracking-issue.test.sh"

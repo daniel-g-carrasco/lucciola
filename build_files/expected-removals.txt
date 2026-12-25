@@ -14,8 +14,10 @@
 #
 # Add the line in the pull request that removes the package (or, after a
 # base-image change, in the pull request that accepts the removal). A line
-# is good for 14 days from its date; after that it fails the build and must
-# be deleted, so this file never becomes a permanent allowlist. Added
-# packages are only reported, in the step summary.
-
-perl-AutoLoader  2026-12-25  came with the base for perl-Net-SSLeay 1.96; Fedora's 2.00 no longer requires it, and nothing else in the image does
+# is good for 14 days from its date; after that it allows nothing and is
+# only waiting to be deleted, so this file never becomes a permanent
+# allowlist. Added packages are only reported, in the step summary.
+#
+# A dependency nothing needs any more (libraries, Perl or Python modules,
+# nothing else in it, not in the base, not named in our sources) needs no
+# line: the guard accepts it and says so.

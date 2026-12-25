@@ -540,3 +540,33 @@ jobs:
             -H "Click: ${RUN_URL}" \
             -d "$MSG" \
             "$NTFY_URL" >/dev/null || echo "ntfy notify failed (non-fatal)"
+
+  blocked:
+    name: Blocked promotion report
+    # An image that is built and does not pass this boot test leaves :stable
+    # where it was: one issue says why, and closes itself with the next
+    # promotion (blocked-run.sh). A test run (promote=false) says nothing.
+    # Nor does one skipped after a failed build: this job would make it end
+    # in success, which build-fedora-kernel.yml takes for a promotion.
+    needs: smoke_boot
+    if: ${{ !cancelled() && needs.smoke_boot.result != 'skipped' && github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.promote) }}
+    continue-on-error: true   # a report must not hold back the kernel reserve
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: read   # the runs before this one, and the step that failed
+      checks: read    # the errors it printed
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RESULT: ${{ needs.smoke_boot.result }}
+          JOB: Build qcow2 + boot in QEMU
+        run: .github/scripts/blocked-run.sh smoke-boot.yml "Promotion to :stable blocked" 1

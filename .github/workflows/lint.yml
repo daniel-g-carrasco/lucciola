@@ -310,6 +310,13 @@ jobs:
         # last 330 minutes has a watch that succeeded, and when GitHub cannot
         # be read. See tests/watch-due.test.sh.
         run: bash tests/watch-due.test.sh
+      - name: One issue per condition, opened and closed by the pipeline
+        # .github/scripts/tracking-issue.sh and blocked-run.sh on a fake gh:
+        # an unchanged report writes no comment, someone else's issue with
+        # the same title is never touched, a build blocked twice in a row
+        # opens one issue and the first that passes closes it. See
+        # tests/tracking-issue.test.sh.
+        run: bash tests/tracking-issue.test.sh
 
       - name: Stale LD_PRELOAD guard
         # The user environment generator drops LD_PRELOAD entries whose
