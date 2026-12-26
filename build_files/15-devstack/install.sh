@@ -140,6 +140,7 @@ DECLARED_PKGS=(
   gvfs-nfs libimobiledevice-utils                         # NFS shares and iPhones in Files
   adw-gtk3-theme                                          # GTK 3 apps in the look of GTK 4's
   ibus-mozc zinnia-tomoe-ja qt5-qtwayland ibus-unikey     # Japanese input (its handwriting and settings window), Vietnamese
+  qadwaitadecorations-qt5 qt5-qtsvg qt5-qttranslations    # borders, icons and languages for Qt 5 windows: that one, RetroArch
   google-noto-sans-balinese-fonts google-noto-sans-egyptian-hieroglyphs-fonts
   google-noto-sans-javanese-fonts google-noto-sans-sundanese-fonts
 )

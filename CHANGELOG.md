@@ -7,6 +7,12 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Changed (2026-12-26)
+- Lucciola is built on Fedora's own Silverblue image, published every
+  night. The base before it, Universal Blue's, is built on a Fedora image
+  that has not moved since 22 December, and Fedora's fixes came late with
+  it. What Universal Blue added is still there: the build adds it itself.
+
 ### Fixed (2026-12-26)
 - With Fedora's kernel, mcelog.service no longer shows as failed on an AMD
   processor it does not support: it is skipped. The failed service stopped
@@ -17,7 +23,7 @@ stable release is cut.
 - The image can also be built on Fedora's own Silverblue
   (quay.io/fedora/fedora-silverblue), as a trial: the build adds what
   Universal Blue's base brings, codecs included, and removes Fedora's
-  marks. The published image stays on Universal Blue's base.
+  marks.
 - Fedora does not sign that image, so the build checks it before using it:
   every package must carry the signature of Fedora's release key, and every
   file must be its package's, one the image's own tools make again the same,

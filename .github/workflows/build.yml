@@ -128,7 +128,7 @@ on:
 env:
   IMAGE_REGISTRY: "ghcr.io/${{ github.repository_owner }}"
   IMAGE_NAME: lucciola
-  IMAGE_DESC: "Lucciola: Fedora Silverblue (Universal Blue main) with Umbriel, the Noctalia shell and a signed CachyOS kernel"
+  IMAGE_DESC: "Lucciola: Fedora Silverblue with Umbriel, the Noctalia shell and a signed CachyOS kernel"
   IMAGE_KEYWORDS: "bootc,ublue,silverblue,cachyos,umbriel,noctalia,lucciola"
   CANDIDATE_TAG: "candidate"
 
@@ -264,8 +264,7 @@ jobs:
           fi
 
       - name: Pre-build login to GHCR
-        # Authenticated pull of the base image (ghcr.io/ublue-os/silverblue-main)
-        # (5000 req/h vs 100 anonymous).
+        # Authenticated pulls from GHCR: 5000 requests an hour, 100 without.
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | podman login ghcr.io \
             -u "${{ github.actor }}" --password-stdin
@@ -290,8 +289,8 @@ jobs:
         # the label only, and the build pulled the tag again, so the label
         # could name a base the image was not built on (review R9). Every
         # reader of the labels (base-watch, the kernel reserve, the /status
-        # page) relies on them matching. The same script checks that
-        # Universal Blue signed that digest. .github/scripts/resolve-base.sh.
+        # page) relies on them matching. The same script checks whose image
+        # that digest is. .github/scripts/resolve-base.sh.
         env:
           BASE_OVERRIDE: ${{ github.event.inputs.base_image || '' }}
           CHUNKER: ${{ github.event.inputs.chunker || 'chunkah' }}
