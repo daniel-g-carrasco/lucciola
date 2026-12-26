@@ -7,6 +7,12 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Fixed (2026-12-26)
+- With Fedora's kernel, mcelog.service no longer shows as failed on an AMD
+  processor it does not support: it is skipped. The failed service stopped
+  the publication of the kernel reserve whenever its test ran on an AMD
+  machine.
+
 ### Added (2026-12-26)
 - The image can also be built on Fedora's own Silverblue
   (quay.io/fedora/fedora-silverblue), as a trial: the build adds what
