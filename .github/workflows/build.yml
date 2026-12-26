@@ -522,7 +522,11 @@ jobs:
       # allows nothing (the file never becomes a permanent allowlist). A
       # leftover dependency the base dropped needs no line (2026-12-25):
       # package-facts.sh reads from the published image what the removed
-      # packages held and who required them. A trial build reports only. A registry without :candidate is skipped.
+      # packages held and who required them. A package both images have must
+      # also come from the same vendor (2026-12-26: Fedora's Mesa had taken
+      # the place of negativo17's under the same name), or be listed with
+      # the new one in build_files/expected-vendor-changes.txt. A trial
+      # build reports only. A registry without :candidate is skipped.
       # A registry that cannot be read is a warning, never a quiet pass.
       # Before the chunking, which removes the built image. The pulled
       # :candidate is 6.5 GB expanded and is removed again at once.
@@ -532,7 +536,7 @@ jobs:
       # build, and fill in the line for expected-removals.txt (2026-12-05,
       # after kernel-tools left the base). Without it the guard still runs.
       # See .github/scripts/package-removal-guard.py.
-      - name: Packages removed since the published image
+      - name: Packages removed, or from a different vendor, since the published image
         env:
           IMG: localhost/${{ env.IMAGE_NAME }}:${{ steps.metadata.outputs.version }}
           PUBLISHED: ghcr.io/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}:${{ env.CANDIDATE_TAG }}
@@ -560,11 +564,14 @@ jobs:
             { echo "### Packages since the published image"; echo; echo "The guard did not run: $PUBLISHED could not be pulled."; } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          sudo podman run --rm --entrypoint /usr/bin/rpm "$PUBLISHED" -qa --qf '%{NAME}\n' | sort -u > published-packages.txt
-          sudo podman run --rm --entrypoint /usr/bin/rpm "$IMG" -qa --qf '%{NAME}\n' | sort -u > new-packages.txt
+          packages() {  # packages <image already in the local storage>
+            sudo podman run --rm --pull=never --entrypoint /usr/bin/rpm "$1" -qa --qf '%{NAME}\t%{VENDOR}\n' | sort -u
+          }
+          packages "$PUBLISHED" > published-packages.txt
+          packages "$IMG" > new-packages.txt
           # Every name that is gone; the guard decides which of them count
           # (a kernel module rebuilt for a new kernel does not).
-          mapfile -t GONE < <(comm -23 published-packages.txt new-packages.txt)
+          mapfile -t GONE < <(comm -23 <(cut -f1 published-packages.txt | sort -u) <(cut -f1 new-packages.txt | sort -u))
           FACT_ARGS=()
           if (( ${#GONE[@]} )); then
             if sudo podman run --rm --network=none -v "$PWD/.github/scripts/package-facts.sh:/facts.sh:ro" \
@@ -576,8 +583,7 @@ jobs:
           fi
           sudo podman rmi -f "$PUBLISHED" > /dev/null 2>&1 || true
           BASE_ARGS=()
-          if sudo podman run --rm --pull=never --entrypoint /usr/bin/rpm "$BASE" -qa --qf '%{NAME}\n' 2> base.err | sort -u > base-packages.txt \
-             && [ -s base-packages.txt ]; then
+          if packages "$BASE" 2> base.err > base-packages.txt && [ -s base-packages.txt ]; then
             BASE_ARGS=(--base-packages base-packages.txt)
           else
             echo "::notice::the base's package list is not available ($(tail -n1 base.err)): the guard cannot say whose a removal is"
@@ -586,8 +592,10 @@ jobs:
           [ "$PUBLISH_TAG" = "$CANDIDATE_TAG" ] && ENFORCE=(--enforce)
           rc=0
           python3 .github/scripts/package-removal-guard.py --new new-packages.txt --published published-packages.txt \
-            --expected build_files/expected-removals.txt --summary packages.md "${BASE_ARGS[@]}" "${FACT_ARGS[@]}" "${ENFORCE[@]}" || rc=$?
-          cat packages.md >> "$GITHUB_STEP_SUMMARY"
+            --expected build_files/expected-removals.txt --expected-vendors build_files/expected-vendor-changes.txt \
+            --summary packages.md "${BASE_ARGS[@]}" "${FACT_ARGS[@]}" "${ENFORCE[@]}" || rc=$?
+          # A list or a line it cannot read: the guard has no summary to give.
+          [ ! -f packages.md ] || cat packages.md >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
 
       # Gaming-native layer (2026-10-18). The image no longer carries steam's

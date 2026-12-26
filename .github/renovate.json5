@@ -116,8 +116,11 @@
       // Fedora-only mutant): they must be the Fedora the image is built on.
       // A new Fedora release moves them when the base moves, by hand in the
       // same PR (2026-12-11: #127 proposed fedora:46 under a Fedora 45 image).
+      // So must the base, which has a tag 46 while that is still Rawhide
+      // (2026-12-26, #173): build_files/11-fedora-release-gate says when.
       matchDepNames: [
         'registry.fedoraproject.org/fedora',
+        'quay.io/fedora/fedora-silverblue',
       ],
       allowedVersions: '45',
     },

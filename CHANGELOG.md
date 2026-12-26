@@ -7,6 +7,12 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Added (2026-12-26)
+- A build stops when a package comes from a different vendor from the one it
+  has in the published image, unless the change is listed. On 25 December
+  Fedora's graphics libraries took the place of the full ones without a name
+  changing, and no check compared who made a package.
+
 ### Changed (2026-12-26)
 - Lucciola is built on Fedora's own Silverblue image, published every
   night. The base before it, Universal Blue's, is built on a Fedora image

@@ -1,0 +1,7 @@
+# Fedora's Mesa in the place of negativo17's, on 2026-12-25, left every name
+# where it was: a guard that does not compare vendors is the one of that day.
+name = "package-guard-ignores-vendors"
+file = ".github/scripts/package-removal-guard.py"
+old = '''if new[name] != published[name]}'''
+new = '''if False}'''
+must_fail = "bash tests/package-removal-guard.test.sh"
