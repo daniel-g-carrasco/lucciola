@@ -879,14 +879,26 @@ def tpm_summary(st):
     if st.get("device") is False:
         return "no-tpm", "This machine has no TPM 2.0 chip; the passphrase is typed at every startup"
     if st.get("token") and st.get("wired") and st.get("pin"):
-        return "on", "The TPM unlocks the disk at startup once its PIN is typed"
+        return "on", "The TPM unlocks the disk at startup once its PIN is typed. If the startup asked for the passphrase, let the TPM in again"
     if st.get("token") and st.get("wired"):
-        return "on", "The TPM unlocks the disk at startup; only the login is asked"
+        return "on", "The TPM unlocks the disk at startup; only the login is asked. If the startup asked for the passphrase, let the TPM in again"
     if st.get("token") and st.get("wired") is False:
         return "half", "A TPM key is enrolled but the startup does not use it yet"
     if st.get("token") is False:
         return "off", "The disk passphrase is typed at every startup"
     return "unknown", "Could not read how the disk is unlocked"
+
+
+def tpm_enable_title(state):
+    """The title of the button that enrolls the TPM, '' when there is
+    nothing to enroll. "on" says a key is on the disk and the startup tries
+    it, not that the TPM still gives it: after a kernel switch or a firmware
+    change it does not, and enrolling again is the remedy."""
+    if state in ("off", "half", "unknown"):
+        return "Let the TPM Unlock the Disk…"
+    if state == "on":
+        return "Let the TPM In Again…"
+    return ""
 
 
 TPM_PIN_MIN = 6

@@ -2638,7 +2638,7 @@ class SystemWindow(Adw.ApplicationWindow):
         )
         page.add(disk_group)
         self._tpm_row = info_row(disk_group, "Disk Unlock at Startup", "drive-harddisk-symbolic")
-        self._tpm_enable_button = button_row(disk_group, "Let the TPM Unlock the Disk…", "drive-harddisk-symbolic", self._on_tpm_enable, "suggested-action")
+        self._tpm_enable_button = button_row(disk_group, ls.tpm_enable_title("off"), "drive-harddisk-symbolic", self._on_tpm_enable)
         self._tpm_pin_button = button_row(disk_group, "Ask a PIN at Startup…", "dialog-password-symbolic", self._on_tpm_pin)
         self._tpm_no_pin_button = button_row(disk_group, "Stop Asking the PIN at Startup…", "dialog-password-symbolic", self._on_tpm_no_pin)
         self._tpm_disable_button = button_row(disk_group, "Ask the Passphrase at Startup Again…", "drive-harddisk-symbolic", self._on_tpm_disable, "destructive-action")
@@ -2786,10 +2786,21 @@ class SystemWindow(Adw.ApplicationWindow):
             state, text = ls.tpm_summary(tpm)
         self._tpm_state = state
         self._tpm_row.set_subtitle(text)
-        can_enable = state in ("off", "half") and sb["secure_boot"] and sb["key"] == "enrolled"
-        self._tpm_enable_button.set_visible(state in ("off", "half", "unknown"))
-        self._tpm_enable_button.set_sensitive(bool(can_enable) and self._may("tpm-unlock-enable"))
-        if state in ("off", "half") and not can_enable:
+        ready = bool(sb["secure_boot"]) and sb["key"] == "enrolled"
+        # A key already enrolled needs nothing more: it was enrolled with
+        # Secure Boot as it was then.
+        can_enable = state == "on" or (state in ("off", "half") and ready)
+        title = ls.tpm_enable_title(state)
+        self._tpm_enable_button.set_title(title)
+        self._tpm_enable_button.set_visible(bool(title))
+        self._tpm_enable_button.set_sensitive(can_enable and self._may("tpm-unlock-enable"))
+        # The step to take when the TPM does not unlock the disk yet; once it
+        # does, a remedy to find when needed.
+        if state == "on":
+            self._tpm_enable_button.remove_css_class("suggested-action")
+        else:
+            self._tpm_enable_button.add_css_class("suggested-action")
+        if state in ("off", "half") and not ready:
             self._tpm_row.set_subtitle(text + ". Secure Boot on and the key registered come first")
         # The PIN is an option on top of a working unlock: offered once the
         # TPM unlocks the disk, taken away from the same place.
@@ -2885,9 +2896,10 @@ class SystemWindow(Adw.ApplicationWindow):
         passphrase = Adw.PasswordEntryRow(title="Current disk passphrase")
         pin = Adw.PasswordEntryRow(title=f"New PIN (at least {ls.TPM_PIN_MIN} characters)")
         again = Adw.PasswordEntryRow(title="The PIN again")
-        group = Adw.PreferencesGroup(
-            description="Digits and plain letters are safest: the startup screen may use another keyboard layout.",
-        )
+        hint = "Digits and plain letters are safest: the startup screen may use another keyboard layout."
+        if (getattr(self, "_tpm", None) or {}).get("pin"):
+            hint = "The startup already asks a PIN: type it again, or choose a new one. " + hint
+        group = Adw.PreferencesGroup(description=hint)
         for row in (passphrase, pin, again):
             group.add(row)
         dialog = self._confirm(

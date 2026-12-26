@@ -13,6 +13,11 @@ stable release is cut.
   (printers and scanners) and realmd. The kernel and the boot loader
   still get theirs with the base.
 
+### Fixed (2026-12-26)
+- Lucciola System offers "Let the TPM In Again" when the TPM already
+  unlocks the disk. After a kernel switch or a firmware change the disk
+  asks its passphrase, and the button the app pointed to was hidden.
+
 ### Security (2026-12-25)
 - The build checks Universal Blue's signature on the base image before
   building on it, and stops when it is missing.
