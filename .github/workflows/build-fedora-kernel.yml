@@ -124,7 +124,7 @@ jobs:
             # Test: this ref, the Containerfile's base as it is now.
             REF="$SHA"; PUBLIC=false; PUSH_TAG="${TAG}-test"; STABLE_DIGEST=""
             BASE_NAME="$(.github/scripts/resolve-base.sh --default)"
-            BASE_DIGEST="$(skopeo inspect --no-tags "docker://${BASE_NAME}" --format '{{.Digest}}')"
+            BASE_DIGEST="$(skopeo inspect --retry-times 3 --no-tags "docker://${BASE_NAME}" --format '{{.Digest}}')"
             VERSION="${PUSH_TAG}.${YMD}"
           else
             if ! RAW="$(skopeo inspect --retry-times 3 --no-tags "docker://${REPO_IMG}:stable" 2>&1)"; then
@@ -150,7 +150,7 @@ jobs:
             if [ -z "$BASE_DIGEST" ]; then
               # build.yml resolves the base digest best-effort; without it
               # "the same base" cannot be honoured, the current one is next best.
-              BASE_DIGEST="$(skopeo inspect --no-tags "docker://${BASE_NAME}" --format '{{.Digest}}')"
+              BASE_DIGEST="$(skopeo inspect --retry-times 3 --no-tags "docker://${BASE_NAME}" --format '{{.Digest}}')"
               echo "::warning:::stable carries no base.digest label: building on the current ${BASE_NAME} (${BASE_DIGEST})"
             fi
             PUBLIC=true; PUSH_TAG="${TAG}-candidate"; VERSION="${TAG}.${YMD}"
@@ -213,9 +213,15 @@ jobs:
       - name: The commit knows the kernel reserve
         # A :stable built before KERNEL_FLAVOR existed would ignore the build
         # argument and produce a second CachyOS image under the reserve's name.
+        # The steps below run the scripts of the commit that is built: one
+        # older than these is told so here, not an hour into the build.
         run: |
           grep -q '^ARG KERNEL_FLAVOR=' Containerfile \
             || { echo "::error::${{ needs.resolve.outputs.ref }} predates KERNEL_FLAVOR: no reserve can be built from it"; exit 1; }
+          for s in pull-image compare-packages build-qcow2; do
+            [ -x ".github/scripts/$s.sh" ] \
+              || { echo "::error::${{ needs.resolve.outputs.ref }} predates .github/scripts/$s.sh: this workflow cannot build a reserve from it"; exit 1; }
+          done
 
       - name: Harden podman storage (rpmdb corruption guard, as in build.yml)
         run: |
@@ -315,6 +321,21 @@ jobs:
           echo "kver=$KVER" >> "$GITHUB_OUTPUT"
           echo "Kernel in the reserve: $KVER (Fedora's, as in the base)"
 
+      - name: Packages missing, or from a different vendor, against :stable
+        # The same commit and base as :stable, built later: but for the kernel
+        # every package must be there, from the same vendor. In the images of
+        # 2026-12-26 only the three kernel-cachyos packages differ. A test run
+        # is compared with the current :stable, and only reported.
+        env:
+          BASE: ${{ needs.resolve.outputs.base }}
+          PUBLIC: ${{ needs.resolve.outputs.public }}
+          STABLE: ghcr.io/${{ github.repository_owner }}/lucciola${{ needs.resolve.outputs.stable_digest && format('@{0}', needs.resolve.outputs.stable_digest) || ':stable' }}
+        run: |
+          set -euo pipefail
+          ENFORCE=()
+          [ "$PUBLIC" = true ] && ENFORCE=(--enforce)
+          .github/scripts/compare-packages.sh "${ENFORCE[@]}" --base "$BASE" --without '^kernel-cachyos' "$SRC" "$STABLE"
+
       - name: Chunk the image (chunkah, same as build.yml)
         id: rechunk
         env:
@@ -367,10 +388,7 @@ jobs:
             [ -n "${l#*=}" ] || { echo "empty label ${l%%=*}, skipping"; continue; }
             label_args+=(--label "$l")
           done
-          for attempt in 1 2 3; do
-            sudo podman pull "$CHUNKAH_REF" && break
-            echo "chunkah pull attempt $attempt failed, retrying in 10s"; sleep 10
-          done
+          sudo .github/scripts/pull-image.sh "$CHUNKAH_REF"
           sudo podman inspect "$SRC" | sudo tee "${OUT_DIR}/config.json" >/dev/null
           sudo podman run --rm --pull=never \
             --security-opt label=type:unconfined_t \
@@ -667,23 +685,8 @@ jobs:
           ls -la /dev/kvm || true
 
       - name: Build qcow2 with bootc-image-builder
-        run: |
-          set -euo pipefail
-          mkdir -p output
-          sudo podman pull "$PINNED"
-          # Same builder digest and disk layout as smoke-boot.yml.
-          sudo podman run --rm \
-            --privileged \
-            --security-opt label=type:unconfined_t \
-            -v "$(pwd)/output:/output" \
-            -v /var/lib/containers/storage:/var/lib/containers/storage \
-            -v "$(pwd)/disk_config/disk-smoke.toml:/config.toml:ro" \
-            quay.io/centos-bootc/bootc-image-builder@sha256:7ae88b8d6f2cabfa971d7836b96d6cac19cd1384e658031bd154f9687e929905 \
-            --type qcow2 \
-            --rootfs btrfs \
-            "$PINNED"
-          ls -la output/qcow2/
-          sudo chown "$(id -u):$(id -g)" -R output/
+        # Same disk layout as smoke-boot.yml.
+        run: .github/scripts/build-qcow2.sh "$PINNED" disk_config/disk-smoke.toml
 
       - name: Prepare Secure Boot variables (Microsoft keys + Margine MOK)
         # Fedora's kernel boots on the Microsoft keys alone (shim carries

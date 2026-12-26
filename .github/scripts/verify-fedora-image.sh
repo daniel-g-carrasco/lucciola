@@ -29,11 +29,7 @@ fi
 tmp="$(mktemp -d)"
 trap 'sudo podman image unmount "$ref" > /dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
 # Into root's storage, where the build looks for it: not a second download.
-for wait in 15 30 0; do
-  if sudo podman pull --quiet "$ref" > /dev/null; then break; fi
-  [[ "$wait" != 0 ]] || { echo "::error::could not pull $ref" >&2; exit 1; }
-  sleep "$wait"
-done
+sudo "$here/pull-image.sh" "$ref" || { echo "::error::could not pull $ref" >&2; exit 1; }
 root="$(sudo podman image mount "$ref")"
 config="$(sudo podman image inspect "$ref")"
 printf '%s\n' "$config" > "$tmp/inspect"

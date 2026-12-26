@@ -11,10 +11,11 @@
 # whether the base dropped it and fills in the line; a package that stays
 # under a different vendor fails unless a dated line names that vendor.
 #
-# Then the wiring in build.yml: the step runs on the built image before
-# chunking, on every trusted build, enforces on candidate builds, the files it
-# reads are where it says, and the base's list comes from the local storage,
-# never from a new pull. Last, the step itself, run with a fake podman.
+# Then the wiring: build.yml and the kernel reserve (build-fedora-kernel.yml)
+# run compare-packages.sh on the built image before chunking, on every trusted
+# build, the files it reads are where it says, and the base's list comes from
+# the local storage, never from a new pull. Last, the two steps themselves, run
+# with a fake podman: they enforce on candidate builds and on public reserves.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GUARD="$ROOT/.github/scripts/package-removal-guard.py"
@@ -325,87 +326,102 @@ guard
 check "a future date is an error here too (rc $RC)"                          [ "$RC" = 2 ]
 vendors "# nothing"
 
-# --- the wiring in build.yml ------------------------------------------------
-python3 - "$ROOT" "$T/step.sh" > "$T/out" 2>&1 <<'PY' && RC=0 || RC=$?
-import os, sys, yaml
+# --- the wiring: compare-packages.sh, build.yml and the kernel reserve ------
+python3 - "$ROOT" "$T" > "$T/out" 2>&1 <<'PY' && RC=0 || RC=$?
+import os, re, sys, yaml
 root = sys.argv[1]
 bad = []
-if not os.path.isfile(f"{root}/build_files/expected-removals.txt"):
-    bad.append("build_files/expected-removals.txt is missing")
-if not os.path.isfile(f"{root}/build_files/expected-vendor-changes.txt"):
-    bad.append("build_files/expected-vendor-changes.txt is missing")
-wf = yaml.safe_load(open(f"{root}/.github/workflows/build.yml"))
-steps = wf["jobs"]["build_push"]["steps"]
-names = [s.get("name", "") for s in steps]
-guard = [i for i, s in enumerate(steps) if "package-removal-guard.py" in (s.get("run") or "")]
-if len(guard) != 1:
-    bad.append("build_push must run package-removal-guard.py in exactly one step")
-else:
-    i = guard[0]
-    s = steps[i]
-    run = s["run"]
-    build = next(j for j, n in enumerate(names) if n.startswith("Build image"))
-    chunk = next(j for j, n in enumerate(names) if n.startswith("Chunk the image"))
-    if not (build < i < chunk):
-        bad.append("the guard must run after the build and before the chunking (the built image is removed then)")
-    env = s.get("env") or {}
-    if s.get("if") is not None or "pull_request" in run:
-        bad.append("the guard must run for every successful trusted build")
-    pub = str(env.get("PUBLISHED", ""))
-    if ("CANDIDATE_TAG" not in pub and ":candidate" not in pub) or "${{ env.IMAGE_NAME }}" not in pub:
-        bad.append("the guard compares with the published :candidate of this image")
-    if "--enforce" not in run or "publish_tag" not in str(env):
-        bad.append("the guard enforces on builds that publish :candidate (steps.base.outputs.publish_tag)")
-    if "expected-removals.txt" not in run or "GITHUB_STEP_SUMMARY" not in run:
-        bad.append("the guard reads build_files/expected-removals.txt and writes the step summary")
-    if "package-facts.sh" not in run or "--facts" not in run or "--sources Containerfile build_files lucciola" not in run:
-        bad.append("the guard gets the removed packages' facts and the sources the image is built from")
-    elif not run.index("package-facts.sh") < run.index("podman rmi"):
-        bad.append("the facts are read before the published image is removed")
-    if "--expected-vendors build_files/expected-vendor-changes.txt" not in run:
-        bad.append("the guard reads build_files/expected-vendor-changes.txt")
-    if run.count("-qa --qf") != 1 or "-qa --qf '%{NAME}\\t%{VENDOR}\\n'" not in run:
-        bad.append("one function lists an image's packages, with their vendors")
-    if "comm -23 <(cut -f1 published-packages.txt | sort -u) <(cut -f1 new-packages.txt | sort -u)" not in run:
-        bad.append("the facts are asked for the packages that are gone")
-    if '"$PUBLISHED" /facts.sh "${GONE[@]}"' not in run:
-        bad.append("the facts are read in the published image, which still has them")
-    if "--grace-days" in run:
-        bad.append("the window is the guard's own")
-    if "podman rmi" not in run:
-        bad.append("the pulled published image must be removed again (disk)")
-    if "--base-packages" in run and ("--pull=never" not in run or "steps.base.outputs.base" not in str(env.get("BASE", ""))):
-        bad.append("the base's packages come from the base this image was built FROM, already local (--pull=never)")
-    with open(sys.argv[2], "w") as f:
-        f.write(run)
-print("\n".join(bad) or "build.yml wiring OK")
+for f in ("expected-removals.txt", "expected-vendor-changes.txt"):
+    if not os.path.isfile(f"{root}/build_files/{f}"):
+        bad.append(f"build_files/{f} is missing")
+
+def step(workflow, build, chunk):
+    """The step that compares, which must be one, between the build and the chunking."""
+    steps = yaml.safe_load(open(f"{root}/.github/workflows/{workflow}"))["jobs"]["build_push"]["steps"]
+    names = [s.get("name", "") for s in steps]
+    found = [i for i, s in enumerate(steps) if ".github/scripts/compare-packages.sh " in (s.get("run") or "")]
+    if len(found) != 1:
+        sys.exit(f"{workflow}: build_push must run compare-packages.sh in exactly one step")
+    i, s = found[0], steps[found[0]]
+    if not next(j for j, n in enumerate(names) if n.startswith(build)) < i < next(j for j, n in enumerate(names) if n.startswith(chunk)):
+        bad.append(f"{workflow}: the guard must run after the build and before the chunking (the built image is removed then)")
+    if s.get("if") is not None or s.get("continue-on-error") or "pull_request" in s["run"]:
+        bad.append(f"{workflow}: the guard must run, and count, for every successful trusted build")
+    if "--base \"$BASE\"" not in s["run"]:
+        bad.append(f"{workflow}: the guard is told what the image was built FROM")
+    with open(f"{sys.argv[2]}/{workflow}.sh", "w") as f:
+        f.write(s["run"])
+    return s["run"], {k: str(v) for k, v in s["env"].items()}
+
+run, env = step("build.yml", "Build image", "Chunk the image")
+pub = env.get("PUBLISHED", "")
+if ("CANDIDATE_TAG" not in pub and ":candidate" not in pub) or "${{ env.IMAGE_NAME }}" not in pub:
+    bad.append("build.yml: the guard compares with the published :candidate of this image")
+if "steps.base.outputs.publish_tag" not in env.get("PUBLISH_TAG", ""):
+    bad.append("build.yml: the guard enforces on builds that publish :candidate (steps.base.outputs.publish_tag)")
+if "steps.base.outputs.base" not in env.get("BASE", ""):
+    bad.append("build.yml: the base is the one this image was built FROM")
+if "--without" in run:
+    bad.append("build.yml: every package of the published image counts")
+
+run, env = step("build-fedora-kernel.yml", "Build the image", "Chunk the image")
+if "format('@{0}', needs.resolve.outputs.stable_digest) || ':stable'" not in env.get("STABLE", ""):
+    bad.append("the reserve is compared with the :stable it is built for, by digest")
+if env.get("PUBLIC") != "${{ needs.resolve.outputs.public }}" or env.get("BASE") != "${{ needs.resolve.outputs.base }}":
+    bad.append("the reserve: PUBLIC and BASE come from the resolve job")
+
+script = open(f"{root}/.github/scripts/compare-packages.sh").read()
+for text, why in (
+    ("--sources Containerfile build_files lucciola", "the sources the image is built from"),
+    ("--expected build_files/expected-removals.txt --expected-vendors build_files/expected-vendor-changes.txt", "the expected-... files"),
+    ("comm -23 <(cut -f1 published-packages.txt | sort -u) <(cut -f1 new-packages.txt | sort -u)", "the facts of the packages that are gone"),
+    ('"$published" /facts.sh "${gone[@]}"', "the facts from the published image, which still has them"),
+):
+    if text not in script:
+        bad.append(f"compare-packages.sh: the guard gets {why}")
+if script.count("-qa --qf") != 1 or "--pull=never --entrypoint /usr/bin/rpm" not in script:
+    bad.append("compare-packages.sh: one function lists an image's packages, of a local image")
+if not script.index("package-facts.sh") < script.index("podman rmi"):
+    bad.append("compare-packages.sh: the facts are read before the published image is removed (disk)")
+if "--grace-days" in script:
+    bad.append("compare-packages.sh: the window is the guard's own")
+print("\n".join(bad) or "wiring OK")
 sys.exit(1 if bad else 0)
 PY
-check "build.yml runs the guard where and how it should" [ "$RC" = 0 ]
+check "build.yml and the kernel reserve run the guard where and how they should" [ "$RC" = 0 ]
 
-# The step as build.yml has it, each time in a new folder with expected-...
-# files of its own, and with a sudo that answers for podman: each image's
-# packages are a file with its name. With <name>.fails beside it podman prints
-# the file and fails, as when it is cut off halfway.
+# The steps as the workflows have them, each time in a new folder with
+# expected-... files of its own, and with a sudo that answers for podman: each
+# image's packages are a file with its name. With <name>.fails beside it podman
+# prints the file and fails, as when it is cut off halfway; with <name>.away the
+# registry does not give the image, with <name>.unknown it does not know it.
 mkdir -p "$T/bin"
 cat > "$T/bin/sudo" <<'STUB'
 #!/usr/bin/env bash
 args="$*"
 case "$args" in
-  "skopeo inspect "* | "podman pull "* | "podman rmi "*) ;;
+  "skopeo inspect "*) [ ! -e "$IMAGES/${args##*/}.unknown" ] || { echo "manifest unknown" >&2; exit 1; } ;;
+  */pull-image.sh\ *) [ ! -e "$IMAGES/${args##* }.away" ] ;;
+  "podman rmi "*) ;;
   "podman run "*" /facts.sh "*) ;;
   "podman run "*" --entrypoint /usr/bin/rpm "*" -qa --qf %{NAME}\\t%{VENDOR}\\n") args="${args%% -qa *}"; cat "$IMAGES/${args##* }" && [ ! -e "$IMAGES/${args##* }.fails" ] ;;
   *) echo "unexpected: $args" >&2; exit 99 ;;
 esac
 STUB
 chmod +x "$T/bin/sudo"
-step() {  # step <publish tag>: this image is $T/new, the published one $T/published
+run_step() {  # run_step <workflow> <variable=value ...>: this image is $T/new, the published one $T/published
   RC=0; : > "$T/step-summary"
-  local run; run="$(mktemp -d "$T/run.XXXXXX")"
+  local run workflow="$1"; shift; run="$(mktemp -d "$T/run.XXXXXX")"
   ln -s "$ROOT/.github" "$ROOT/lucciola" "$ROOT/Containerfile" "$run"
   mkdir "$run/build_files"; touch "$run/build_files/expected-removals.txt" "$run/build_files/expected-vendor-changes.txt"
-  (cd "$run" && env -i PATH="$T/bin:$PATH" IMAGES="$T" IMG=new PUBLISHED=published BASE=base PUBLISH_TAG="$1" \
-    CANDIDATE_TAG=candidate GITHUB_STEP_SUMMARY="$T/step-summary" bash -e "$T/step.sh") > "$T/out" 2>&1 || RC=$?
+  (cd "$run" && env -i PATH="$T/bin:$PATH" IMAGES="$T" BASE=base GITHUB_STEP_SUMMARY="$T/step-summary" "$@" \
+    bash -e "$T/$workflow.sh") > "$T/out" 2>&1 || RC=$?
+}
+step() {  # step <publish tag>
+  run_step build.yml IMG=new PUBLISHED=published PUBLISH_TAG="$1" CANDIDATE_TAG=candidate
+}
+reserve() {  # reserve <public: true|false>
+  run_step build-fedora-kernel.yml SRC=new STABLE=published PUBLIC="$1"
 }
 packages x-lib x-app > "$T/base"
 lists "x-lib=negativo17.org x-app" "x-lib=negativo17.org x-app"; step candidate
@@ -435,6 +451,30 @@ check "...before the guard compares anything"                                 ba
 rm "$T/published.fails"; : > "$T/published"; step candidate
 check "...and so does an empty list (rc $RC)"                                [ "$RC" = 2 ]
 check "...and says so"                                                        says "^::error::published-packages.txt: no packages"
+lists "x-app" "x-lib x-app"; touch "$T/published.away"; step candidate
+check "...a published image the registry does not give: no verdict (rc $RC)" [ "$RC" = 0 ]
+check "...and a warning says that the guard did not run"                      says "^::warning::published could not be pulled: the package guard did not run"
+rm "$T/published.away"; touch "$T/published.unknown"; step candidate
+check "...no published image yet: nothing to compare (rc $RC)"               [ "$RC" = 0 ]
+check "...and says so"                                                        says "^no published published yet"
+rm "$T/published.unknown"
+
+# The kernel reserve against its :stable, with the packages of 2026-12-26.
+packages kernel kernel-core x-lib x-app > "$T/base"
+STABLE="x-lib=negativo17.org x-app kernel-cachyos=bieszczaders kernel-cachyos-core=bieszczaders kmod-v4l2loopback-7.4.0-5.cachyos1.fc45.x86_64"
+RESERVE="x-app kernel kernel-core kmod-v4l2loopback-7.3.11-300.fc45.x86_64"
+lists "$RESERVE x-lib=negativo17.org" "$STABLE"; reserve true
+check "the reserve, only the kernel differs: passes (rc $RC)"                [ "$RC" = 0 ]
+check "...because the guard said so"                                          says "^package guard: no unexpected removal or vendor"
+lists "$RESERVE x-lib" "$STABLE"; reserve true
+check "...one package from a different vendor: stops the build (rc $RC)"     [ "$RC" = 1 ]
+check "...and says which, in the summary too"                                 grep -qx "x-lib: negativo17.org -> Fedora Project" "$T/step-summary"
+reserve false
+check "...a test run goes on (rc $RC)"                                       [ "$RC" = 0 ]
+check "...with a warning"                                                     says "^::warning::from Fedora Project .*: x-lib\."
+lists "$RESERVE" "$STABLE"; reserve true
+check "...a package gone: stops the build (rc $RC)"                          [ "$RC" = 1 ]
+check "...and it is the only one that counts"                                 bash -c "[ \"\$(grep -c '^::error::' '$T/out')\" = 1 ] && grep -q '^::error::x-lib ' '$T/out'"
 
 if (( fails )); then echo "$fails package-removal-guard case(s) failed"; exit 1; fi
 echo "all package-removal-guard cases passed"

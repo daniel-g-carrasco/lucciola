@@ -732,9 +732,14 @@ jobs:
       - name: The package-removal guard (fixtures and wiring)
         # An unexpected removal, or a package from a different vendor, fails a
         # main build, an expected one is dated and expires, additions are
-        # reported; build.yml runs it on the built
+        # reported; build.yml and the kernel reserve run it on the built
         # image before chunking. See tests/package-removal-guard.test.sh.
         run: bash tests/package-removal-guard.test.sh
+
+      - name: Images are pulled with three attempts
+        # .github/scripts/pull-image.sh and build-qcow2.sh on a fake podman; no
+        # workflow or script pulls by itself. See tests/pull-image.test.sh.
+        run: bash tests/pull-image.test.sh
 
       - name: KVM CPU and kernel panic handling for smoke and upgrade tests
         run: bash tests/qemu-cpu.test.sh

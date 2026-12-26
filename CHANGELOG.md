@@ -12,6 +12,9 @@ stable release is cut.
   has in the published image, unless the change is listed. On 25 December
   Fedora's graphics libraries took the place of the full ones without a name
   changing, and no check compared who made a package.
+- The image with Fedora's kernel gets the same check: but for the kernel it
+  must have the packages of the published image it is built for, from the
+  same vendors.
 
 ### Changed (2026-12-26)
 - Lucciola is built on Fedora's own Silverblue image, published every
@@ -20,6 +23,9 @@ stable release is cut.
   it. What Universal Blue added is still there: the build adds it itself.
 
 ### Fixed (2026-12-26)
+- A download that breaks off while an image is tested is tried again, up to
+  three times. One broken connection left the published image behind until
+  somebody ran the test again.
 - With Fedora's kernel, mcelog.service no longer shows as failed on an AMD
   processor it does not support: it is skipped. The failed service stopped
   the publication of the kernel reserve whenever its test ran on an AMD
