@@ -1,7 +1,7 @@
 # How Lucciola is built
 
-Lucciola is one image, built by this repository from Universal Blue's
-`silverblue-main:45`. The `Containerfile` runs two layers on top of it:
+Lucciola is one image, built by this repository from Fedora's own
+`fedora-silverblue:45`. The `Containerfile` runs two layers on top of it:
 
 - `build_files/`, inherited from Margine OS, the GNOME image Lucciola grew
   from: the CachyOS kernel signed with the MOK, Secure Boot and TPM2 disk

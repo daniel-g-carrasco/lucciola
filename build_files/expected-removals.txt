@@ -21,3 +21,14 @@
 # A dependency nothing needs any more (libraries, Perl or Python modules,
 # nothing else in it, not in the base, not named in our sources) needs no
 # line: the guard accepts it and says so.
+
+# What only Universal Blue's base had: the base is Fedora's own Silverblue
+# since 2026-12-26. Nothing in the image requires them.
+cosign  2026-12-26  devices check signatures through policy.json, no script here runs it; Homebrew has it
+ublue-os-update-services  2026-12-26  its timers were masked: uupd updates the system
+ublue-os-akmods-addons  2026-12-26  repositories and key for kernel modules of Universal Blue, unused
+generic-logos-httpd  2026-12-26  test page pictures for a web server that is not installed
+gstreamer1-plugins-good-qt  2026-12-26  video inside Qt 5 windows, nothing in the image plays any there
+libcanberra-gtk2  2026-12-26  event sounds for GTK 2 applications, none in the image
+python3-keyring+completion  2026-12-26  shell completion of the keyring command
+python3-shtab  2026-12-26  only the completion above needed it

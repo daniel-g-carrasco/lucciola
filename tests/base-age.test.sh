@@ -17,16 +17,17 @@ cat > "$T/bin/skopeo" <<'STUB'
 #!/bin/sh
 [ -n "$CREATED" ] || { echo "manifest unknown" >&2; exit 1; }
 case "$*" in
-  *--raw*) printf '{"annotations":{"org.opencontainers.image.version":"%s"}}\n' "$VERSION" ;;
-  *) printf '{"Created":"%s","Labels":{"org.opencontainers.image.version":"45.29991231"}}\n' "$CREATED" ;;
+  *--raw*) [ -z "$INDEX" ] || { echo '{"manifests":[{},{}]}'; exit 0; }
+           printf '{"annotations":{"org.opencontainers.image.version":"%s"}}\n' "$VERSION" ;;
+  *) printf '{"Created":"%s","Labels":{"org.opencontainers.image.version":"%s"}}\n' "$CREATED" "${LABEL:-45.29991231}" ;;
 esac
 STUB
 chmod +x "$T/bin/skopeo"
 ago() { date -u -d "$1 days ago" "+$2"; }
-age() {  # age <created: days ago, or the text itself> <source version>
+age() {  # age <created: days ago, or the text itself> <source version> [<label> [index]]
   RC=0
   local created="$1"; [[ ! "$1" =~ ^[0-9]+$ ]] || created="$(ago "$1" %Y-%m-%dT%H:%M:%SZ)"
-  env -i PATH="$T/bin:/usr/bin:/bin" CREATED="$created" VERSION="$2" \
+  env -i PATH="$T/bin:/usr/bin:/bin" CREATED="$created" VERSION="$2" LABEL="${3:-}" INDEX="${4:-}" \
     bash "$ROOT/.github/scripts/base-age.sh" example.org/base:45 7 > "$T/out" 2>&1 || RC=$?
 }
 is() { [ "$RC" = 0 ] && [ "$(grep -c '^state=' "$T/out")" = 1 ] && grep -qx "state=$1" "$T/out"; }
@@ -48,6 +49,16 @@ age "" ""
 check "cannot be read: gone" is gone
 age "the other day" "45.$(ago 1 %Y%m%d).0"
 check "no date that can be read: gone" is gone
+# Fedora's own image: an index with no annotation, its version in the label.
+age 0 "" "45.$(ago 1 %Y%m%d).0" index
+check "an index, a recent label: fresh" is fresh
+check "an index, a recent label: its age is printed" has "source_age=1"
+age 0 "" "45.$(ago 8 %Y%m%d).0" index
+check "an index, an old label: source-stale" is source-stale
+age 0 "" "" index
+check "an index, a label of another form: source-unknown" is source-unknown
+age 0 "45.$(ago 8 %Y%m%d).0" "45.$(ago 0 %Y%m%d).0"
+check "an annotation goes before the label" is source-stale
 # The last two: Universal Blue's own form of the version, and a day to come.
 for v in "" stable 45 45.20261399.0 '45.20261222.0\nimage=x' "45.$(ago 1 %Y%m%d)" "45.$(ago -3 %Y%m%d).0"; do
   age 0 "$v"

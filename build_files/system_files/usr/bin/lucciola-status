@@ -64,10 +64,11 @@ kernel="$(uname -r)"
 latest_ver="$(label "$IMAGE" org.opencontainers.image.version)"; latest_ver="${latest_ver:-unknown}"
 latest_digest="$(digest "$IMAGE")"
 # The base the latest image was built FROM, as the image's own label names
-# it: Universal Blue's silverblue-main. (Lucciola was built FROM a Margine
+# it: Fedora's Silverblue. (Lucciola was built FROM a Margine
 # image until 2026-10, and this used to follow that one hop down.)
 base_ref="$(label "$IMAGE" org.opencontainers.image.base.name)"
 case "$base_ref" in
+  *fedora-silverblue*) base_name="Fedora Silverblue" ;;
   *silverblue-main*) base_name="Universal Blue main" ;;
   *bluefin*)         base_name="Bluefin" ;;
   "")                base_name="base" ;;

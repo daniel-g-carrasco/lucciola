@@ -248,13 +248,13 @@ jobs:
               MSG="${IMAGE} has not been refreshed in ${AGE} days, and Fedora's updates with it. Either upstream is stuck or the tag is being wound down." ;;
             source-stale)
               TITLE="The Fedora image under the base is ${SOURCE_AGE} days old"
-              MSG="${IMAGE} was rebuilt ${AGE} days ago, on ${SOURCE}. The Fedora image Universal Blue builds from has stopped, and its updates with it." ;;
+              MSG="${IMAGE} was rebuilt ${AGE} days ago, on ${SOURCE}. The Fedora in it has stopped, and its updates with it." ;;
             source-unknown)
               TITLE="The base no longer says what it was built from"
               MSG="${IMAGE} has no dated Fedora version in its manifest: its source can stop without this alarm noticing. See .github/scripts/base-age.sh." ;;
             *)
               TITLE="The upstream base image cannot be read"
-              MSG="${IMAGE} no longer inspects. If Universal Blue has retired the tag, every future Lucciola build is blocked until the FROM moves."
+              MSG="${IMAGE} no longer inspects. If the tag has been retired, every future Lucciola build is blocked until the FROM moves."
               PRIO="urgent"; TAGS="rotating_light,package" ;;
           esac
           echo "title=$TITLE" >> "$GITHUB_OUTPUT"
