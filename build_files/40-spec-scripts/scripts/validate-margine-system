@@ -172,7 +172,7 @@ else
   ok "all ${#DESKTOP_PKGS[@]} desktop packages present (Shell, GDM, Files, Ptyxis, portals, Bluetooth, input methods)"
 fi
 # The codecs. Fedora's builds of these libraries leave H.264, HEVC and HEIC
-# out; the image has negativo17's. On 2026-12-26 a build put Fedora's Mesa
+# out; the image has negativo17's. On 2026-12-25 a build put Fedora's Mesa
 # back (custom-kernel/gaming-align.sh) and everything above passed. On an
 # installed system another vendor is the person's own replacement.
 CODEC_PKGS=(mesa-dri-drivers libva libheif libavcodec ffmpeg)

@@ -1,0 +1,20 @@
+# Packages expected to come from a different vendor from the one they have in
+# the published :candidate.
+#
+# The same check as expected-removals.txt (build.yml, .github/scripts/
+# package-removal-guard.py), for packages that stay: two repositories can
+# hold the same name with different content. On 2026-12-25 Fedora's Mesa,
+# without H.264 and HEVC, took the place of negativo17's and was published,
+# because every name was still there. A package that changes vendor and is
+# not listed here fails the build.
+#
+# One line per package, dated the day the change was decided, with the new
+# vendor as `rpm -q --qf '%{VENDOR}' <package>` prints it and the reason
+# after a # (the failed build prints the lines, a kernel module by the name
+# kmod-<module>):
+#
+#   <package name>  <YYYY-MM-DD>  <new vendor>  # <why>
+#
+# A line is good for 14 days from its date and for that vendor only. Before
+# adding one, find out what the new package does not have. Going back to the
+# earlier vendor is a change too: its line replaces the old one.

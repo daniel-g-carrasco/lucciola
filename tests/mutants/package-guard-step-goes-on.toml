@@ -1,0 +1,8 @@
+# The guard's verdict has to end the build's step, or it only writes it down.
+name = "package-guard-step-goes-on"
+file = ".github/workflows/build.yml"
+old = '''          [ ! -f packages.md ] || cat packages.md >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"'''
+new = '''          [ ! -f packages.md ] || cat packages.md >> "$GITHUB_STEP_SUMMARY"
+          exit 0'''
+must_fail = "bash tests/package-removal-guard.test.sh"

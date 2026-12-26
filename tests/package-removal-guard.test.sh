@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 # The package-removal guard (.github/scripts/package-removal-guard.py) on
 # package lists: identical lists pass; a package gone from the new image
-# fails when enforced and is a warning otherwise; an expected, dated
-# removal passes; a line past its window allows nothing and is a warning; a
-# leftover dependency the base dropped is accepted without a line, anything
-# with a command, a plugin, nobody requiring it or a mention in our sources
-# is not; a line whose package is
-# still there, or already gone from both images, is a note within the
-# window; additions are reported; a malformed or future-dated line is an
-# error whatever the mode; with the base's packages, a removal says whether
-# the base dropped it and fills in the line. Then the wiring in build.yml:
-# the step runs on
-# the built image before chunking, runs on every trusted build, enforces on
-# candidate builds, the expected-removals file is where it says, and the
-# base's list comes from the local storage, never from a new pull.
+# fails when enforced and is a warning otherwise; an expected, dated removal
+# passes; a line past its window allows nothing and is a warning; a leftover
+# dependency the base dropped is accepted without a line, anything with a
+# command, a plugin, nobody requiring it or a mention in our sources is not;
+# a line whose package is still there, or already gone from both images, is a
+# note within the window; additions are reported; a malformed or future-dated
+# line is an error whatever the mode; with the base's packages, a removal says
+# whether the base dropped it and fills in the line; a package that stays
+# under a different vendor fails unless a dated line names that vendor.
+#
+# Then the wiring in build.yml: the step runs on the built image before
+# chunking, on every trusted build, enforces on candidate builds, the files it
+# reads are where it says, and the base's list comes from the local storage,
+# never from a new pull. Last, the step itself, run with a fake podman.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GUARD="$ROOT/.github/scripts/package-removal-guard.py"
@@ -23,14 +24,20 @@ check() {  # check <name> <condition...>
   local name="$1"; shift
   if "$@"; then echo "ok   $name"; else echo "FAIL $name"; sed 's/^/     /' "$T/out"; fails=$((fails+1)); fi
 }
-lists() {  # lists <new names> <published names>
-  tr ' ' '\n' <<<"$1" > "$T/new"; tr ' ' '\n' <<<"$2" > "$T/published"
+packages() {  # packages <name or name=vendor ...>, a _ in a vendor is a space
+  local p v; for p in "$@"; do v="${p#"${p%%=*}"}"; v="${v#=}"; printf '%s\t%s\n' "${p%%=*}" "$(tr _ ' ' <<<"${v:-Fedora_Project}")"; done
+}
+lists() {  # lists <new packages> <published packages>
+  # shellcheck disable=SC2086
+  { packages $1 > "$T/new"; packages $2 > "$T/published"; }
 }
 expect() { printf '%s\n' "$@" > "$T/expected"; }
+vendors() { printf '%s\n' "$@" > "$T/vendors"; }
+vendors "# nothing"
 guard() {  # guard <args...> ; sets RC, output in $T/out
   RC=0
   env -i PATH=/usr/bin:/bin python3 -I "$GUARD" --new "$T/new" --published "$T/published" --expected "$T/expected" \
-    --today 2026-10-20 --summary "$T/summary.md" "$@" > "$T/out" 2>&1 || RC=$?
+    --expected-vendors "$T/vendors" --today 2026-10-20 --summary "$T/summary.md" "$@" > "$T/out" 2>&1 || RC=$?
 }
 says() { grep -q -- "$1" "$T/out"; }
 
@@ -101,7 +108,7 @@ guard --enforce
 check "...and is expected by its module name (rc $RC)"                       [ "$RC" = 0 ]
 
 lists "a b" "a b nautilus kernel-tools"; expect "# nothing"
-printf '%s\n' a b nautilus > "$T/base"
+packages a b nautilus > "$T/base"
 guard --enforce --base-packages "$T/base"
 check "with the base's packages, unexpected removals still fail (rc $RC)"   [ "$RC" = 1 ]
 check "...one the base does not have: not removed by this build"              says "kernel-tools is in the published image.*does not have it either"
@@ -111,7 +118,7 @@ check "...and its line still asks why"                                        sa
 guard --enforce
 check "without the base's packages, nothing is said about whose"            bash -c "! grep -q 'the base' '$T/out'"
 lists "a" "a kmod-v4l2loopback-7.3.0-cachyos1.fc45.x86_64"; expect "# nothing"
-printf '%s\n' a kmod-v4l2loopback-7.3.4-1.cachyos1.fc45.x86_64 > "$T/base"
+packages a kmod-v4l2loopback-7.3.4-1.cachyos1.fc45.x86_64 > "$T/base"
 guard --enforce --base-packages "$T/base"
 check "...kernel modules in the base's list count by their module"           says "still has it: this build removed it"
 lists "a" "a"; expect "# nothing"
@@ -122,7 +129,7 @@ check "a base list that cannot be read is an error (rc $RC)"                 [ "
 fact() { printf '%s\tfile\t%s\t%s\n' "$1" "$2" "$3"; }
 needs() { printf '%s\trequired-by\t%s\n' "$1" "$2"; }
 mkdir -p "$T/src/build_files"; echo 'dnf5 -y install podman' > "$T/src/build_files/install.sh"
-printf '%s\n' a b > "$T/base"
+packages a b > "$T/base"
 leftover() {  # leftover <name> < facts: the name left the image and the base (never at the end of a pipe: RC would be lost)
   cat > "$T/facts"; lists "a b" "a b $1"
   guard --enforce --base-packages "$T/base" --facts "$T/facts" --sources "$T/src/build_files"
@@ -148,7 +155,7 @@ check "...and the reason is given"                                            sa
 lists "a b" "a b perl-AutoLoader"
 guard --enforce --facts "$T/facts" --sources "$T/src/build_files"
 check "...one whose base is not known too (rc $RC)"                          [ "$RC" = 1 ]
-printf '%s\n' a b perl-AutoLoader > "$T/base-has-it"
+packages a b perl-AutoLoader > "$T/base-has-it"
 guard --enforce --base-packages "$T/base-has-it" --facts "$T/facts" --sources "$T/src/build_files"
 check "...one this build removed too (rc $RC)"                               [ "$RC" = 1 ]
 guard --enforce --base-packages "$T/base" --facts "$T/facts"
@@ -240,13 +247,93 @@ lists "a" "a"; expect "nautilus 2026-10-18 a" "nautilus 2026-10-19 b"
 guard
 check "a package listed twice is an error (rc $RC)"                          [ "$RC" = 2 ]
 
+# --- a package that stays, from a different vendor ----------------------------------
+expect "# nothing"
+lists "a mesa-dri-drivers mesa-libGL ffmpeg=negativo17.org" "a mesa-dri-drivers=negativo17.org mesa-libGL=negativo17.org ffmpeg=negativo17.org"
+guard --enforce
+check "the same names, two from a different vendor: fails (rc $RC)"          [ "$RC" = 1 ]
+check "...one error for both, with the vendors"                               says "^::error::from Fedora Project in this image and from negativo17.org in the published one: mesa-dri-drivers, mesa-libGL\."
+check "...and the lines to add"                                               says "'mesa-dri-drivers 2026-10-20 Fedora Project'; 'mesa-libGL 2026-10-20 Fedora Project'"
+check "...the package that did not change is not named"                       bash -c "! grep -q ffmpeg '$T/out'"
+check "...and the summary lists them"                                         grep -qx "mesa-libGL: negativo17.org -> Fedora Project" "$T/summary.md"
+check "...with their number"                                                  says "0 added, 0 removed, 2 from a different vendor"
+guard
+check "the same, not enforced: passes with a warning (rc $RC)"               [ "$RC" = 0 ]
+check "...an ::warning:: instead"                                             says "^::warning::from Fedora Project"
+vendors "mesa-dri-drivers 2026-10-18 Fedora Project # Fedora has the codecs now"
+guard --enforce
+check "a line allows its package only (rc $RC)"                              [ "$RC" = 1 ]
+check "...the other is still an error"                                        says "^::error::from Fedora Project .* published one: mesa-libGL\."
+vendors "mesa-dri-drivers 2026-10-18 Fedora Project # why" "mesa-libGL 2026-10-18 Fedora Project"
+guard --enforce
+check "both expected: passes (rc $RC)"                                       [ "$RC" = 0 ]
+check "...and says so"                                                        says "mesa-libGL: from Fedora Project as expected"
+vendors "mesa-dri-drivers 2026-10-18 RPM Fusion" "mesa-libGL 2026-10-18 Fedora Project"
+guard --enforce
+check "a line for a vendor other than the one found: fails (rc $RC)"          [ "$RC" = 1 ]
+check "...with no hint about the reason"                                      bash -c "! grep -q 'goes after a #' '$T/out'"
+check "...and says which one it has"                                          says "^::warning::.*expects mesa-dri-drivers from RPM Fusion, but it is from Fedora Project"
+vendors "mesa-dri-drivers 2026-10-01 Fedora Project" "mesa-libGL 2026-10-18 Fedora Project"
+guard --enforce
+check "a line past the window allows no vendor either (rc $RC)"              [ "$RC" = 1 ]
+check "...and is to be deleted"                                               says "^::warning::.*mesa-dri-drivers is dated 2026-10-01.*delete it"
+vendors "# nothing"; expect "mesa-dri-drivers 2026-10-18 gone" "mesa-libGL 2026-10-18 gone"
+guard --enforce
+check "an expected removal does not allow a different vendor (rc $RC)"       [ "$RC" = 1 ]
+expect "# nothing"; vendors "nautilus 2026-10-18 Fedora Project"; lists "a" "a nautilus"
+guard --enforce
+check "...nor an expected vendor a removal (rc $RC)"                         [ "$RC" = 1 ]
+lists "a" "a"; vendors "a 2026-10-18 Fedora Project"
+guard --enforce
+check "a change already published: a note to delete the line (rc $RC)"       [ "$RC" = 0 ]
+check "...with the date"                                                      says "^- a: nothing left to allow; delete the line .* before 2026-11-01"
+vendors "# nothing"
+lists "libva libva" "libva=negativo17.org libva"
+guard --enforce
+check "one architecture of two from a different vendor: fails (rc $RC)"      [ "$RC" = 1 ]
+check "...with both named"                                                    says "from Fedora Project in this image and from Fedora Project + negativo17.org in the published one: libva"
+lists "kmod-v4l2loopback-7.3.0-4.cachyos1.fc45.x86_64=(none)" "kmod-v4l2loopback-7.3.0-cachyos1.fc45.x86_64=(none)"
+guard --enforce
+check "a package built here has no vendor, in both images: passes (rc $RC)"  [ "$RC" = 0 ]
+lists "umbriel ffmpeg=(none)" "umbriel=(none) ffmpeg=negativo17.org"
+guard --enforce
+check "...one from a repository in its place, or the reverse: fails (rc $RC)" [ "$RC" = 1 ]
+check "...the first"                                                          says "^::error::from Fedora Project in this image and from (none) in the published one: umbriel\."
+check "...and the second"                                                     says "^::error::from (none) in this image and from negativo17.org in the published one: ffmpeg\."
+lists "a" "a=negativo17.org"; vendors "a 2026-10-18 Fedora Project has the codecs now"
+guard --enforce
+check "a reason without its # is taken for the vendor: fails (rc $RC)"       [ "$RC" = 1 ]
+check "...and the warning says how to write it"                               says "^::warning::.*(the reason goes after a #), but it is from Fedora Project"
+vendors "# nothing"
+lists "a b=negativo17.org" "a"
+guard --enforce
+check "a package that is new has no vendor to compare (rc $RC)"              [ "$RC" = 0 ]
+lists "a" "a"; echo a > "$T/new"
+guard
+check "a list without vendors is an error, even unenforced (rc $RC)"         [ "$RC" = 2 ]
+lists "a" "a"; : > "$T/published"
+guard
+check "...and so is an empty one (rc $RC)"                                   [ "$RC" = 2 ]
+lists "a" "a"; printf 'a\tFedora Project\nb\tCaf\351\n' | tee "$T/new" > "$T/published"
+guard --enforce
+check "a vendor that is not UTF-8 is still a vendor (rc $RC)"                [ "$RC" = 0 ]
+lists "a" "a"; vendors "a 2026-10-18"
+guard
+check "a line without its vendor is an error (rc $RC)"                       [ "$RC" = 2 ]
+vendors "a 2026-11-05 negativo17.org"
+guard
+check "a future date is an error here too (rc $RC)"                          [ "$RC" = 2 ]
+vendors "# nothing"
+
 # --- the wiring in build.yml ------------------------------------------------
-python3 - "$ROOT" > "$T/out" 2>&1 <<'PY' && RC=0 || RC=$?
+python3 - "$ROOT" "$T/step.sh" > "$T/out" 2>&1 <<'PY' && RC=0 || RC=$?
 import os, sys, yaml
 root = sys.argv[1]
 bad = []
 if not os.path.isfile(f"{root}/build_files/expected-removals.txt"):
     bad.append("build_files/expected-removals.txt is missing")
+if not os.path.isfile(f"{root}/build_files/expected-vendor-changes.txt"):
+    bad.append("build_files/expected-vendor-changes.txt is missing")
 wf = yaml.safe_load(open(f"{root}/.github/workflows/build.yml"))
 steps = wf["jobs"]["build_push"]["steps"]
 names = [s.get("name", "") for s in steps]
@@ -275,18 +362,79 @@ else:
         bad.append("the guard gets the removed packages' facts and the sources the image is built from")
     elif not run.index("package-facts.sh") < run.index("podman rmi"):
         bad.append("the facts are read before the published image is removed")
-    if "comm -23 published-packages.txt new-packages.txt" not in run:
+    if "--expected-vendors build_files/expected-vendor-changes.txt" not in run:
+        bad.append("the guard reads build_files/expected-vendor-changes.txt")
+    if run.count("-qa --qf") != 1 or "-qa --qf '%{NAME}\\t%{VENDOR}\\n'" not in run:
+        bad.append("one function lists an image's packages, with their vendors")
+    if "comm -23 <(cut -f1 published-packages.txt | sort -u) <(cut -f1 new-packages.txt | sort -u)" not in run:
         bad.append("the facts are asked for the packages that are gone")
     if '"$PUBLISHED" /facts.sh "${GONE[@]}"' not in run:
         bad.append("the facts are read in the published image, which still has them")
+    if "--grace-days" in run:
+        bad.append("the window is the guard's own")
     if "podman rmi" not in run:
         bad.append("the pulled published image must be removed again (disk)")
     if "--base-packages" in run and ("--pull=never" not in run or "steps.base.outputs.base" not in str(env.get("BASE", ""))):
         bad.append("the base's packages come from the base this image was built FROM, already local (--pull=never)")
+    with open(sys.argv[2], "w") as f:
+        f.write(run)
 print("\n".join(bad) or "build.yml wiring OK")
 sys.exit(1 if bad else 0)
 PY
 check "build.yml runs the guard where and how it should" [ "$RC" = 0 ]
+
+# The step as build.yml has it, each time in a new folder with expected-...
+# files of its own, and with a sudo that answers for podman: each image's
+# packages are a file with its name. With <name>.fails beside it podman prints
+# the file and fails, as when it is cut off halfway.
+mkdir -p "$T/bin"
+cat > "$T/bin/sudo" <<'STUB'
+#!/usr/bin/env bash
+args="$*"
+case "$args" in
+  "skopeo inspect "* | "podman pull "* | "podman rmi "*) ;;
+  "podman run "*" /facts.sh "*) ;;
+  "podman run "*" --entrypoint /usr/bin/rpm "*" -qa --qf %{NAME}\\t%{VENDOR}\\n") args="${args%% -qa *}"; cat "$IMAGES/${args##* }" && [ ! -e "$IMAGES/${args##* }.fails" ] ;;
+  *) echo "unexpected: $args" >&2; exit 99 ;;
+esac
+STUB
+chmod +x "$T/bin/sudo"
+step() {  # step <publish tag>: this image is $T/new, the published one $T/published
+  RC=0; : > "$T/step-summary"
+  local run; run="$(mktemp -d "$T/run.XXXXXX")"
+  ln -s "$ROOT/.github" "$ROOT/lucciola" "$ROOT/Containerfile" "$run"
+  mkdir "$run/build_files"; touch "$run/build_files/expected-removals.txt" "$run/build_files/expected-vendor-changes.txt"
+  (cd "$run" && env -i PATH="$T/bin:$PATH" IMAGES="$T" IMG=new PUBLISHED=published BASE=base PUBLISH_TAG="$1" \
+    CANDIDATE_TAG=candidate GITHUB_STEP_SUMMARY="$T/step-summary" bash -e "$T/step.sh") > "$T/out" 2>&1 || RC=$?
+}
+packages x-lib x-app > "$T/base"
+lists "x-lib=negativo17.org x-app" "x-lib=negativo17.org x-app"; step candidate
+check "the step, two images alike: passes (rc $RC)"                          [ "$RC" = 0 ]
+check "...because the guard said so"                                          says "^package guard: no unexpected removal or vendor"
+lists "x-lib x-app" "x-lib=negativo17.org x-app"; step candidate
+check "...one package from a different vendor: stops the build (rc $RC)"     [ "$RC" = 1 ]
+check "...and says which, in the summary too"                                 grep -qx "x-lib: negativo17.org -> Fedora Project" "$T/step-summary"
+step trial
+check "...a trial build goes on (rc $RC)"                                    [ "$RC" = 0 ]
+check "...with a warning"                                                     says "^::warning::from Fedora Project .*: x-lib\."
+lists "x-app" "x-lib x-app"; step candidate
+check "...a package gone: stops the build (rc $RC)"                          [ "$RC" = 1 ]
+check "...and says whose it was"                                              says "^::error::x-lib .*this build removed it"
+cp "$T/new" "$T/published"; : > "$T/base"; step candidate
+check "...a base whose list is empty does not stop a good image (rc $RC)"    [ "$RC" = 0 ]
+check "...and is as good as none"                                             says "^::notice::the base's package list is not available"
+lists "x-app" "x-lib x-app"; rm "$T/base"; step candidate
+check "...without the base's list too (rc $RC)"                              [ "$RC" = 1 ]
+check "...and says that it has none"                                          says "^::notice::the base's package list is not available"
+rm "$T/new"; step candidate
+check "...an image whose packages cannot be read: stops the build (rc $RC)"  [ "$RC" != 0 ]
+check "...before the guard compares anything"                                 bash -c "grep -q 'new: No such file' '$T/out' && ! grep -q 'packages in this image' '$T/out'"
+lists "x-lib x-app" "x-app"; touch "$T/published.fails"; step candidate
+check "...a list cut off halfway too, whatever it holds (rc $RC)"            [ "$RC" != 0 ]
+check "...before the guard compares anything"                                 bash -c "! grep -q 'packages in this image' '$T/out'"
+rm "$T/published.fails"; : > "$T/published"; step candidate
+check "...and so does an empty list (rc $RC)"                                [ "$RC" = 2 ]
+check "...and says so"                                                        says "^::error::published-packages.txt: no packages"
 
 if (( fails )); then echo "$fails package-removal-guard case(s) failed"; exit 1; fi
 echo "all package-removal-guard cases passed"
