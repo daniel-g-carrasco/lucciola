@@ -76,6 +76,8 @@ on:
       # What smoke-boot injects into its VM: read by smoke-boot.yml only.
       - '.github/smoke/**'
       - '.github/scripts/inject-gui-probe.sh'
+      # The disk of the boot tests, no part of the image.
+      - '.github/scripts/build-qcow2.sh'
       - '.github/workflows/stale-image-alarm.yml'
       - '.github/scripts/base-age.sh'
       - '.github/workflows/upgrade-smoke.yml'
@@ -544,59 +546,9 @@ jobs:
           BASE: ${{ steps.base.outputs.base }}
         run: |
           set -euo pipefail
-          PUBLISHED="${PUBLISHED,,}"
-          if ! sudo skopeo inspect --retry-times 3 --no-tags "docker://$PUBLISHED" > /dev/null 2> inspect.err; then
-            if grep -qiE 'manifest unknown|name unknown|not found' inspect.err; then
-              echo "no published $PUBLISHED yet: nothing to compare with"
-              exit 0
-            fi
-            echo "::warning::cannot inspect $PUBLISHED ($(tail -n1 inspect.err)): the package guard did not run"
-            { echo "### Packages since the published image"; echo; echo "The guard did not run: $PUBLISHED could not be inspected."; } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          pulled=false
-          for attempt in 1 2 3; do
-            if sudo podman pull --quiet "$PUBLISHED" > /dev/null; then pulled=true; break; fi
-            echo "pull of $PUBLISHED, attempt $attempt, failed; retrying in 15s"; sleep 15
-          done
-          if [ "$pulled" != true ]; then
-            echo "::warning::could not pull $PUBLISHED: the package guard did not run"
-            { echo "### Packages since the published image"; echo; echo "The guard did not run: $PUBLISHED could not be pulled."; } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          packages() {  # packages <image already in the local storage>
-            sudo podman run --rm --pull=never --entrypoint /usr/bin/rpm "$1" -qa --qf '%{NAME}\t%{VENDOR}\n' | sort -u
-          }
-          packages "$PUBLISHED" > published-packages.txt
-          packages "$IMG" > new-packages.txt
-          # Every name that is gone; the guard decides which of them count
-          # (a kernel module rebuilt for a new kernel does not).
-          mapfile -t GONE < <(comm -23 <(cut -f1 published-packages.txt | sort -u) <(cut -f1 new-packages.txt | sort -u))
-          FACT_ARGS=()
-          if (( ${#GONE[@]} )); then
-            if sudo podman run --rm --network=none -v "$PWD/.github/scripts/package-facts.sh:/facts.sh:ro" \
-                 --entrypoint /usr/bin/bash "$PUBLISHED" /facts.sh "${GONE[@]}" | cat > facts.tsv; then
-              FACT_ARGS=(--facts facts.tsv --sources Containerfile build_files lucciola)
-            else
-              echo "::notice::what the removed packages held could not be read: each needs its line"
-            fi
-          fi
-          sudo podman rmi -f "$PUBLISHED" > /dev/null 2>&1 || true
-          BASE_ARGS=()
-          if packages "$BASE" 2> base.err > base-packages.txt && [ -s base-packages.txt ]; then
-            BASE_ARGS=(--base-packages base-packages.txt)
-          else
-            echo "::notice::the base's package list is not available ($(tail -n1 base.err)): the guard cannot say whose a removal is"
-          fi
           ENFORCE=()
           [ "$PUBLISH_TAG" = "$CANDIDATE_TAG" ] && ENFORCE=(--enforce)
-          rc=0
-          python3 .github/scripts/package-removal-guard.py --new new-packages.txt --published published-packages.txt \
-            --expected build_files/expected-removals.txt --expected-vendors build_files/expected-vendor-changes.txt \
-            --summary packages.md "${BASE_ARGS[@]}" "${FACT_ARGS[@]}" "${ENFORCE[@]}" || rc=$?
-          # A list or a line it cannot read: the guard has no summary to give.
-          [ ! -f packages.md ] || cat packages.md >> "$GITHUB_STEP_SUMMARY"
-          exit "$rc"
+          .github/scripts/compare-packages.sh "${ENFORCE[@]}" --base "$BASE" "$IMG" "$PUBLISHED"
 
       # Gaming-native layer (2026-10-18). The image no longer carries steam's
       # 32-bit chain: `ujust lucciola-gaming-native` layers it, and it must fit
@@ -804,10 +756,7 @@ jobs:
             # image's config passed as a file so its labels carry over,
             # --prune /sysroot/, the two ostree labels dropped, same
             # --max-layers as rpm-ostree. rpm-ostree stays one dispatch away.
-            for attempt in 1 2 3; do
-              sudo podman pull "$CHUNKAH_REF" && break
-              echo "chunkah pull attempt $attempt failed, retrying in 10s"; sleep 10
-            done
+            sudo .github/scripts/pull-image.sh "$CHUNKAH_REF"
             # An image mount is read-only unless rw=true is asked for; podman
             # rejects a bare "ro" ("invalid mount option", second trial).
             # The source image's config (labels, env) goes in through a file:

@@ -79,12 +79,7 @@ decide() {
 }
 out() { printf '%s=%s\n' "$1" "$2" >> "$OUT"; }
 
-pulled=false
-for attempt in 1 2 3; do
-  if podman pull --quiet "$IMAGE" > /dev/null; then pulled=true; break; fi
-  echo "pull of $IMAGE, attempt $attempt, failed; retrying in ${PULL_PAUSE:-15} s"; sleep "${PULL_PAUSE:-15}"
-done
-if [[ "$pulled" != true ]]; then
+if ! "$(dirname "$0")/pull-image.sh" "$IMAGE"; then
   echo "::warning::could not pull $IMAGE: the layers were not checked"
   { echo "### On-demand layers against $IMAGE"; echo; echo "Not checked: the image could not be pulled."; } >> "$SUMMARY"
   out rebuild false; out stuck false

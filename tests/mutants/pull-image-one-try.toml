@@ -1,0 +1,6 @@
+# A connection dropped once must not end a boot test (2026-12-26).
+name = "pull-image-one-try"
+file = ".github/scripts/pull-image.sh"
+old = '''for attempt in 1 2 3; do'''
+new = '''for attempt in 3; do'''
+must_fail = "bash tests/pull-image.test.sh"
