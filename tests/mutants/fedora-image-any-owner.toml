@@ -1,0 +1,7 @@
+# /etc/systemd/system in the hands of the first user of the machine, or a
+# folder there that anyone can write to, is root for whoever asks.
+name = "fedora-image-any-owner"
+file = ".github/scripts/verify-fedora-image.py"
+old = '''            if st.st_uid not in uids or st.st_gid not in gids:'''
+new = '''            if False:'''
+must_fail = "python3 tests/verify-fedora-image.test.py"

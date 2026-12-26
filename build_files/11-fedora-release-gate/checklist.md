@@ -106,5 +106,8 @@ matches the base; go through this list first, then bump the number.
 
 ## Last
 
+- The key of the new release in `.github/fedora-image`, and its
+  `files.sha256` and `links` (verify-fedora-image.sh, for a build on Fedora's
+  own image).
 - Site and docs version strings, CHANGELOG entry.
 - Set `build_files/11-fedora-release-gate/expected-release`.

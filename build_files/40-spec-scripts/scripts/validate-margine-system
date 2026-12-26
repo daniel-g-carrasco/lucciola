@@ -171,6 +171,19 @@ if (( ${#missing_desktop[@]} )); then
 else
   ok "all ${#DESKTOP_PKGS[@]} desktop packages present (Shell, GDM, Files, Ptyxis, portals, Bluetooth, input methods)"
 fi
+# The codecs. Fedora's builds of these libraries leave H.264, HEVC and HEIC
+# out; the image has negativo17's. On 2026-12-26 a build put Fedora's Mesa
+# back (custom-kernel/gaming-align.sh) and everything above passed. On an
+# installed system another vendor is the person's own replacement.
+CODEC_PKGS=(mesa-dri-drivers libva libheif libavcodec ffmpeg)
+other_codecs="$(rpm -q --qf '%{NAME} (%{VENDOR})\n' "${CODEC_PKGS[@]}" 2>&1 | grep -v '(negativo17\.org)$' | tr '\n' ' ' || true)"
+if [[ -z "$other_codecs" ]]; then
+  ok "media libraries with every codec (${CODEC_PKGS[*]})"
+elif (( IS_LIVE )); then
+  warn "media libraries not from negativo17: ${other_codecs% }: H.264 and HEVC may not play on the GPU"
+else
+  bad "media libraries not from negativo17: ${other_codecs% }: no H.264 and HEVC on the GPU"
+fi
 # What Margine does not ship on purpose: a system Firefox RPM (the spec
 # ships Zen and org.mozilla.firefox as Flatpaks) and GNOME Software (Bazaar
 # is the store; GNOME Software would check, stage and announce OS and

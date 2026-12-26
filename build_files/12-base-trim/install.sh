@@ -87,6 +87,14 @@
 # fails the build when dnf took anything the list does not name, the
 # desktop's own packages are in the keep list, and the system validator
 # checks that the desktop is whole (section 1b).
+#
+# FEDORA'S OWN IMAGE AS THE BASE (2026-12-26)
+#
+# quay.io/fedora/fedora-silverblue is Fedora's product and carries its marks:
+# the logos, the wallpapers, the bookmarks, the Chromium settings, the offer
+# to enable third-party repositories. A system that is not Fedora does not
+# ship them. Universal Blue's base has them out already, so there all of this
+# finds nothing.
 set -euo pipefail
 . /ctx/00-common.sh
 log() { printf '[base-trim] %s\n' "$*"; }
@@ -130,6 +138,12 @@ TRIM_PKGS=(
   # The apr libraries stay, as orphans (see the header).
   open-vm-tools-desktop
   gnome-user-share httpd httpd-core httpd-filesystem httpd-tools mod_dnssd mod_http2 mod_lua
+  # Fedora's marks and its first-run offers (see the header). The f<N>-backgrounds
+  # packages, named after the release, are a family below.
+  fedora-logos-httpd fedora-bookmarks fedora-chromium-config fedora-chromium-config-gnome
+  fedora-workstation-backgrounds desktop-backgrounds-gnome
+  fedora-third-party fedora-workstation-repositories fedora-flathub-remote
+  totem-video-thumbnailer                                   # ffmpegthumbnailer makes the thumbnails
 )
 
 # What the x86 VMs keep: the x86 system emulator with its UEFI firmware,
@@ -153,6 +167,12 @@ for p in "${KEEP_PKGS[@]}"; do
   rpm -q "$p" >/dev/null 2>&1 && KEEP_BEFORE+=("$p")
 done
 
+# The logos are swapped, not removed: the desktop requires some.
+if rpm -q fedora-logos >/dev/null 2>&1; then
+  log "base ships Fedora's logos, swapping them for generic-logos"
+  retry 3 30 dnf -y swap --setopt=install_weak_deps=False fedora-logos generic-logos
+fi
+
 PRESENT=()
 for p in "${TRIM_PKGS[@]}"; do
   rpm -q "$p" >/dev/null 2>&1 && PRESENT+=("$p")
@@ -160,7 +180,7 @@ done
 # Use the same family filter before and after removal. Keep rpm outside
 # process substitution so a failed inventory stops the build.
 trim_family() {
-  [[ "$1" =~ ^(wine|mingw|cockpit) || ( "$1" =~ ^(qemu|edk2) && ! "$1" =~ $QEMU_KEEP ) ]]
+  [[ "$1" =~ ^(wine|mingw|cockpit|f[0-9]+-backgrounds) || ( "$1" =~ ^(qemu|edk2) && ! "$1" =~ $QEMU_KEEP ) ]]
 }
 inventory=$(rpm -qa --qf '%{NAME}\n')
 while read -r p; do
@@ -193,7 +213,12 @@ else
   log "removed ${#taken[@]} packages, every one of them listed"
 fi
 
+# util-linux's setuid program to change one's own login shell, which Universal
+# Blue's base leaves out: `sudo usermod --shell` does it.
+rm -f /usr/bin/chsh
+
 # --- Prove it -------------------------------------------------------------
+if rpm -q fedora-logos >/dev/null 2>&1; then err "fedora-logos still present after base-trim"; exit 1; fi
 for p in "${TRIM_PKGS[@]}"; do
   if rpm -q "$p" >/dev/null 2>&1; then err "$p still present after base-trim"; exit 1; fi
 done

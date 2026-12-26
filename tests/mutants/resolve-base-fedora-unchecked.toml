@@ -1,0 +1,7 @@
+# Fedora's image has no signature: when its content does not check out there
+# is no build, on a trial either.
+name = "resolve-base-fedora-unchecked"
+file = ".github/scripts/resolve-base.sh"
+old = '''"${repo}@${digest}" >&2; then'''
+new = '''"${repo}@${digest}" >&2 && false; then'''
+must_fail = "bash tests/resolve-base.test.sh"

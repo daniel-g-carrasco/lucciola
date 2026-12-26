@@ -9,7 +9,8 @@
 #     digest=sha256:<64 hex>
 #     base=<repository>@<digest>   (what the Containerfile's FROM gets)
 #   exit:  0 resolved, 1 not resolved (registry unreachable, no such image,
-#          no digest, no valid signature): the build must not go on without it.
+#          no digest, not signed or not what it says): the build must not go
+#          on without it.
 #
 # Until 2026-10-20 (review R9) build.yml looked the digest up best-effort
 # for the base.digest label only and built FROM the tag: a tag that moved
@@ -23,9 +24,11 @@
 # A digest says which image, not whose. Universal Blue signs every image it
 # publishes, and the digest is checked against their keys before anything is
 # built on it: the two keys the image itself accepts, in the reviewed copy the
-# security baseline keeps. A base from another registry has no key here: only
-# a build that declares itself a trial (TRIAL=true, published as :trial) goes
-# on without the check. A new default base needs its key first.
+# security baseline keeps. Fedora does not sign its Silverblue image, but it
+# signs every package in it: verify-fedora-image.sh checks each file of that
+# digest against them. A base from anywhere else cannot be checked: only a
+# build that declares itself a trial (TRIAL=true, published as :trial) goes on
+# without. A new default base needs its check first.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 keys="$here/../security-baseline/configs/etc/pki/containers"
@@ -74,6 +77,12 @@ case "$repo" in
       exit 1
     fi
     echo "signed with $signed_with.pub" >&2 ;;
+  quay.io/fedora/fedora-silverblue)
+    # On a trial too: the check exists, and the kernel is signed there.
+    if ! "${FEDORA_CHECK:-$here/verify-fedora-image.sh}" "${repo}@${digest}" >&2; then
+      echo "::error::${repo}@${digest} is not the image Fedora's signed packages make, or could not be checked" >&2
+      exit 1
+    fi ;;
   *)
     if [[ "${TRIAL:-}" != true ]]; then
       echo "::error::no key to check ${repo} against: only a trial build may use a base that is not verified" >&2

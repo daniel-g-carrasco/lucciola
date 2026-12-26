@@ -1,0 +1,6 @@
+# A link is all it takes to enable debug-shell.service or to mask firewalld.
+name = "fedora-image-any-link"
+file = ".github/scripts/verify-fedora-image.py"
+old = '''        return f"a link to {target}, {why}"'''
+new = '''        return None'''
+must_fail = "python3 tests/verify-fedora-image.test.py"

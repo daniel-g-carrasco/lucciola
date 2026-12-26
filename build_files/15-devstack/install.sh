@@ -129,6 +129,19 @@ DECLARED_PKGS=(
   # default toolbox (fedora-toolbox:45), update-all and the diagnostics
   # use it, and users have toolboxes of their own.
   toolbox
+  # What Universal Blue adds to Fedora (ublue-os/main, packages.json) and
+  # Fedora's own image therefore lacks (2026-12-26). The codecs of that list
+  # are custom-kernel/full-codecs.sh's.
+  distrobox flatpak-spawn just fuse                       # containers, ujust, FUSE 2 for AppImages
+  fzf htop nvtop vim-enhanced net-tools lshw traceroute tcpdump symlinks squashfs-tools grub2-tools-extra
+  pam-u2f pamu2fcfg pam_yubico yubikey-manager            # security keys
+  alsa-firmware libcamera-gstreamer libcamera-tools       # sound cards, laptop cameras
+  libratbag-ratbagd openrgb-udev-rules solaar-udev        # mice, lights, Logitech receivers
+  gvfs-nfs libimobiledevice-utils                         # NFS shares and iPhones in Files
+  adw-gtk3-theme                                          # GTK 3 apps in the look of GTK 4's
+  ibus-mozc zinnia-tomoe-ja qt5-qtwayland ibus-unikey     # Japanese input (its handwriting and settings window), Vietnamese
+  google-noto-sans-balinese-fonts google-noto-sans-egyptian-hieroglyphs-fonts
+  google-noto-sans-javanese-fonts google-noto-sans-sundanese-fonts
 )
 # margine-rocm-hip-runtime: provides the name `hipcc`, nothing else (see 1c).
 install_hip_stub() {
@@ -239,11 +252,15 @@ fi
 # (com.visualstudio.code) was preinstalled from 2026-10-10 to 2026-10-18;
 # now it is in Bazaar like any other app.
 
-# --- 3b. uupd, the updater margine-update drives ---------------------------
-# Bluefin ships it; Universal Blue's main images install ublue-os-just and
-# ublue-os-update-services from the ublue-os/packages COPR but not uupd.
-# Same COPR, key pinned by fingerprint, repo removed afterwards (the
-# package ships a preset that enables uupd.timer; enabled explicitly too).
+# --- 3b. Universal Blue's own packages -------------------------------------
+# From their ublue-os/packages COPR, key pinned by fingerprint, repo removed
+# afterwards. uupd is the updater margine-update drives: Bluefin ships it,
+# Universal Blue's main images do not (the package ships a preset that enables
+# uupd.timer; enabled explicitly too). ublue-os-just is ujust itself,
+# ublue-os-luks the initramfs modules that unlock the disk with the TPM or a
+# security key, ublue-os-signing the keys and the policy 16-image-trust builds
+# on, oversteer-udev the rules for steering wheels, not in Fedora: their main
+# images have the four, Fedora's own has none (2026-12-26).
 # Also ublue-os-udev-rules: Universal Blue's main images stopped shipping it
 # on 2026-10-27 (silverblue-main:45), and with it went the udev rules for
 # game controllers, FIDO/U2F and Titan security keys, Wooting keyboards and
@@ -252,31 +269,17 @@ fi
 # game-devices-udev from 2024: 65-game-devices replaces them with a pinned,
 # current one, so the check below looks at the other rules.
 UBLUE_PACKAGES_FPR="AB4670779555943799BE7ED916BC8535A444A78A"
-UBLUE_COPR_PKGS=()
-rpm -q uupd >/dev/null 2>&1 || UBLUE_COPR_PKGS+=(uupd)
-rpm -q ublue-os-udev-rules >/dev/null 2>&1 || UBLUE_COPR_PKGS+=(ublue-os-udev-rules)
-if (( ${#UBLUE_COPR_PKGS[@]} == 0 )); then
-  log "uupd and ublue-os-udev-rules already in the base"
+UBLUE_PKGS=(uupd ublue-os-udev-rules ublue-os-just ublue-os-luks ublue-os-signing oversteer-udev)
+mapfile -t NEED < <(missing "${UBLUE_PKGS[@]}")
+if (( ${#NEED[@]} == 0 )); then
+  log "Universal Blue's packages already in the base (${UBLUE_PKGS[*]})"
 else
-  log "base lacks ${UBLUE_COPR_PKGS[*]}, installing from the ublue-os/packages COPR"
-  retry_curl_strict https://download.copr.fedorainfracloud.org/results/ublue-os/packages/pubkey.gpg /run/copr-ublue-packages.gpg
-  verify_key_fpr /run/copr-ublue-packages.gpg "$UBLUE_PACKAGES_FPR" "copr ublue-os/packages" || exit 1
-  rpm --import /run/copr-ublue-packages.gpg
-  cat > /etc/yum.repos.d/_copr:copr.fedorainfracloud.org:ublue-os:packages.repo <<'REPOEOF'
-[copr:copr.fedorainfracloud.org:ublue-os:packages]
-name=Copr repo for packages owned by ublue-os
-baseurl=https://download.copr.fedorainfracloud.org/results/ublue-os/packages/fedora-$releasever-$basearch/
-type=rpm-md
-skip_if_unavailable=False
-gpgcheck=1
-gpgkey=file:///run/copr-ublue-packages.gpg
-repo_gpgcheck=0
-enabled=1
-REPOEOF
-  retry 3 30 dnf -y install --setopt=install_weak_deps=False "${UBLUE_COPR_PKGS[@]}"
-  rm -f /etc/yum.repos.d/_copr:copr.fedorainfracloud.org:ublue-os:packages.repo /run/copr-ublue-packages.gpg
+  log "base lacks ${NEED[*]}, installing from the ublue-os/packages COPR"
+  copr_enable_direct ublue-os/packages "$UBLUE_PACKAGES_FPR" || exit 1
+  retry 3 30 dnf -y install --setopt=install_weak_deps=False "${NEED[@]}"
+  rm -f /etc/yum.repos.d/_copr:copr.fedorainfracloud.org:ublue-os:packages.repo /run/copr-packages.gpg
 fi
-rpm -q uupd ublue-os-udev-rules >/dev/null || { err "uupd or ublue-os-udev-rules missing after the COPR step"; exit 1; }
+rpm -q "${UBLUE_PKGS[@]}" >/dev/null || { err "missing after the COPR step: $(missing "${UBLUE_PKGS[@]}" | tr '\n' ' ')"; exit 1; }
 [[ -f /usr/lib/udev/rules.d/70-u2f.rules && -f /usr/lib/udev/rules.d/50-framework-inputmodule.rules ]] \
   || { err "ublue-os-udev-rules installed but its rules are not in /usr/lib/udev/rules.d"; exit 1; }
 systemctl enable uupd.timer
@@ -295,6 +298,13 @@ done
 systemctl --global disable flatpak-user-update.timer >/dev/null 2>&1 || true
 systemctl --global mask flatpak-user-update.timer >/dev/null
 [[ "$(readlink -f /etc/systemd/user/flatpak-user-update.timer)" == /dev/null ]] || { err "flatpak-user-update.timer not masked"; exit 1; }
+
+# Homebrew's folder in the PATH of sudo, as Universal Blue's images have it.
+if ! grep -q '^Defaults *secure_path = .*/home/linuxbrew/.linuxbrew/bin' /etc/sudoers; then
+  sed -Ei 's|^(Defaults +secure_path = .*)$|\1:/home/linuxbrew/.linuxbrew/bin|' /etc/sudoers
+  grep -q '^Defaults *secure_path = .*/home/linuxbrew/.linuxbrew/bin' /etc/sudoers && visudo -cqf /etc/sudoers \
+    || { err "secure_path in /etc/sudoers is not what this step expects"; exit 1; }
+fi
 
 # --- 4. Boot-time services DX provided ------------------------------------
 # Group membership is Margine's job on every base (2026-10-10): the base's

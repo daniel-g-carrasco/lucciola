@@ -1,0 +1,7 @@
+# The image of 2026-12-25 had Fedora's Mesa, without H.264 and HEVC, and the
+# validator passed it.
+name = "validator-any-codec-vendor"
+file = "build_files/40-spec-scripts/scripts/validate-margine-system"
+old = '''if [[ -z "$other_codecs" ]]; then'''
+new = '''if true; then'''
+must_fail = "bash tests/gaming-align.test.sh"

@@ -7,6 +7,25 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Added (2026-12-26)
+- The image can also be built on Fedora's own Silverblue
+  (quay.io/fedora/fedora-silverblue), as a trial: the build adds what
+  Universal Blue's base brings, codecs included, and removes Fedora's
+  marks. The published image stays on Universal Blue's base.
+- Fedora does not sign that image, so the build checks it before using it:
+  every package must carry the signature of Fedora's release key, and every
+  file must be its package's, one the image's own tools make again the same,
+  or one reviewed here. A program, a service switched on or off, a sign-in
+  rule, a certificate or a password that is not stops the build. The caches
+  and SELinux's compiled policy are only checked not to be programs.
+
+### Fixed (2026-12-26)
+- The image of 25 December (lucciola.20261225) has Fedora's graphics
+  libraries, which cannot play H.264 and HEVC video on the GPU, in place of
+  the full ones: it was built while the repository of the full ones had its
+  32-bit and 64-bit versions out of step. The next image has the full ones
+  again, and a build that would swap them now stops.
+
 ### Security (2026-12-26)
 - The image installs the fixes Fedora rates critical or important even
   when the base has not picked them up yet. The first ones are for hplip

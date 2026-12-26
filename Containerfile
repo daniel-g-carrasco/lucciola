@@ -31,8 +31,16 @@
 # smoke-boot of the trial image (ADR 0010). Still an ARG, so a build can be
 # pointed at another base without editing this file:
 #
-#   buildah build --build-arg BASE_IMAGE=ghcr.io/ublue-os/silverblue-main:45
+#   buildah build --build-arg BASE_IMAGE=quay.io/fedora/fedora-silverblue:45
 #
+# That one is Fedora's own image (2026-12-26). The build steps add what it
+# lacks and take out what it has too much, and find nothing to do on Universal
+# Blue's: custom-kernel/full-codecs.sh, 12-base-trim, 15-devstack,
+# 16-image-trust. Four files of Universal Blue's base that belong to no
+# package are in build_files/system_files, as they are there: Flathub, the age
+# of core dumps, dracut's zstd, and the emergency shell with a locked root,
+# coreos-sulogin-force-generator (from coreos/fedora-coreos-config,
+# overlay.d/05core; Copyright 2018 Fedora CoreOS Authors, MIT license).
 # (build.yml: workflow_dispatch with base_image publishes :trial only.)
 # CI never builds FROM the tag: build.yml resolves it to a digest once
 # (.github/scripts/resolve-base.sh) and passes repository@digest here, the

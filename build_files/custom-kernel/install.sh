@@ -72,12 +72,6 @@ SIGN_LIST=/usr/share/margine/mok-sign.list
 # shellcheck disable=SC2034  # read indirectly as ${!fprvar} in verify_rpmfusion_keys
 RPMFUSION_FREE_FPR="E9A491A3DE247814E7E067EAE06F8ECDD651FF2E"
 
-# negativo17 "fedora-multimedia": where gstreamer1-plugins-bad and -ugly come
-# from. Verified 2026-08-25 against https://negativo17.org/repos/RPM-GPG-KEY-slaanesh
-# (one primary key and its subkey; checked again 2026-10-20).
-# shellcheck disable=SC2034
-NEGATIVO17_FPR="0C5D0F470484AE2FC40A9B6597F3008993E8909B"
-
 # key_fingerprint / verify_key_fpr / verify_rpmfusion_keys now live in
 # 00-common.sh, shared with 15-devstack (2026-08-25).
 
@@ -109,37 +103,6 @@ COPR_REPO="bieszczaders/kernel-cachyos"
 COPR_CACHYOS_FPR="537DEED33436B0367F5B26D5B3E3132CF10859CF"
 COPR_ADDONS_FPR="A98571785D3845AEF14B16B1CDD249F6F4033A98"
 
-# copr_enable_direct <owner/project> <fingerprint>
-# Writes the repo file `dnf copr enable` would write, without talking to
-# the COPR API. The API (copr.fedorainfracloud.org/api_3/rpmrepo/...) is
-# the fragile half of COPR: on 2026-08-30 it timed out for hours (curl 28,
-# five attempts each) and killed three builds in a row, while the download
-# backend answered in under a second. Packages, metadata and the signing
-# key all live on the backend, so the API is not needed at all. Same repo
-# id as dnf's, so --enablerepo/--disablerepo and the scrub globs still work.
-copr_enable_direct() {
-  local project="$1" fpr="$2"
-  local owner="${project%%/*}" name="${project##*/}"
-  local base="https://download.copr.fedorainfracloud.org/results/${owner}/${name}"
-  local key="/run/copr-${name}.gpg"
-  local repo="/etc/yum.repos.d/_copr:copr.fedorainfracloud.org:${owner}:${name}.repo"
-  retry_curl_strict "${base}/pubkey.gpg" "$key" || return 1
-  verify_key_fpr "$key" "$fpr" "copr ${project}" || return 1
-  rpm --import "$key"
-  cat > "$repo" <<REPOEOF
-[copr:copr.fedorainfracloud.org:${owner}:${name}]
-name=Copr repo for ${name} owned by ${owner}
-baseurl=${base}/fedora-\$releasever-\$basearch/
-type=rpm-md
-skip_if_unavailable=False
-gpgcheck=1
-gpgkey=file://${key}
-repo_gpgcheck=0
-enabled=1
-enabled_metadata=1
-REPOEOF
-  log "COPR ${project}: repo written against the download backend (no API), key pinned"
-}
 # kernel-cachyos is built for x86-64-v3 (CONFIG_X86_64_VERSION=3, read from
 # the package) and hangs at decompression on an x86-64-v2 CPU, before it can
 # print anything; the image has no fallback kernel (issue #382). The kernel
@@ -572,34 +535,16 @@ systemctl disable scx_loader.service 2>/dev/null || true
 # ---------------------------------------------------------------------------
 # Codecs and controller rules
 # ---------------------------------------------------------------------------
-# gstreamer1-plugins-bad / -ugly resolve from negativo17's fedora-multimedia.
-# On Bluefin DX that repo file shipped in the base (enabled=0) and the
-# packages were already installed, so the install below was silently a
-# no-op and nobody noticed the repo was never enabled. On a base without
-# negativo17 (projectbluefin/bluefin, 2026-08-25 trial) the same line dies
-# with "No match for argument: gstreamer1-plugins-bad". So: make sure the
-# repo exists, with its key verified first, enable it for this one
-# transaction only, and leave it disabled like every other third-party repo
-# in the image.
-# The repository file stays in the image (disabled) for the gaming layer,
-# so the key it points at stays too, as a local file: the published file
-# names the key by URL, and dnf and rpm-ostree import whatever that URL
-# serves without asking (review R2, 2026-10-20).
-if [[ ! -f /etc/yum.repos.d/negativo17-fedora-multimedia.repo ]]; then
-  log "negativo17 fedora-multimedia repo absent from the base, adding it (key pinned)"
-  NEGATIVO17_KEY=/etc/pki/rpm-gpg/RPM-GPG-KEY-negativo17-multimedia
-  retry_curl_strict https://negativo17.org/repos/RPM-GPG-KEY-slaanesh "$NEGATIVO17_KEY"
-  verify_key_fpr "$NEGATIVO17_KEY" "$NEGATIVO17_FPR" "negativo17" || exit 1
-  rpm --import "$NEGATIVO17_KEY"
-  retry_curl_strict https://negativo17.org/repos/fedora-multimedia.repo /run/negativo17.repo
-  trust_repo_file /run/negativo17.repo /etc/yum.repos.d/negativo17-fedora-multimedia.repo "$NEGATIVO17_KEY" || exit 1
-  sed -i 's/^enabled=1/enabled=0/' /etc/yum.repos.d/negativo17-fedora-multimedia.repo
-  rm -f /run/negativo17.repo
-fi
+# gstreamer1-plugins-bad / -ugly resolve from negativo17's fedora-multimedia,
+# enabled for that transaction. The repository, and the codecs a base with
+# Fedora's own media libraries lacks: custom-kernel/full-codecs.sh.
+. /ctx/custom-kernel/full-codecs.sh
+negativo17_repo || exit 1
+full_codecs || exit 1
 
 # gstreamer1-plugins-{bad,ugly} complete the codec swap the declarations
 # YAML specifies (host_packages.baseline.codec_replacement.install);
-# ffmpeg full already comes from the base. BOTH resolve from negativo17
+# ffmpeg full is there already (above). BOTH resolve from negativo17
 # (the base's own multimedia family), NOT from RPMFusion: RPMFusion's
 # bad-freeworld links libx265.so.215 while negativo17 ships x265 4.2 (.216);
 # since 2026-07-04 the two can no longer coexist. negativo17's

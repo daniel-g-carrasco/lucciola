@@ -77,6 +77,9 @@ echo "99-cleanup: fedora-cisco-openh264 disabled: $(grep -n '^enabled=' "$CISCO_
 #  - /var/roothome/.cache and .mozc: a dconf client cache and mozc's
 #    engine registration, written by build steps that run as root
 #    (the security scan listed them as residue on 2026-10-10).
+#  - /var/roothome/.viminfo: vim-common's file trigger runs vim to index
+#    its help pages when the build installs it (Fedora's own base has only
+#    vim-minimal).
 #  - libdnf5's transaction history: timestamps of the build's own dnf
 #    runs. Installed systems are managed by bootc, and dnf recreates the
 #    file when it needs one.
@@ -97,7 +100,7 @@ find /run -mindepth 1 -delete 2>/dev/null || true
 # same packages: measured file by file on 2026-10-17, it was the only
 # difference besides a real script change.
 find /boot -mindepth 1 -delete 2>/dev/null || true
-rm -rf /var/roothome/.android /var/roothome/.cache /var/roothome/.mozc
+rm -rf /var/roothome/.android /var/roothome/.cache /var/roothome/.mozc /var/roothome/.viminfo
 rm -f /usr/lib/sysimage/libdnf5/transaction_history.sqlite \
       /usr/lib/sysimage/libdnf5/transaction_history.sqlite-shm \
       /usr/lib/sysimage/libdnf5/transaction_history.sqlite-wal
