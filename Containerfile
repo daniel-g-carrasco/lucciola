@@ -49,7 +49,7 @@
 # (.github/scripts/resolve-base.sh) and passes repository@digest here, the
 # same digest it writes in the base.digest label, so both stages below and
 # the label name one base.
-ARG BASE_IMAGE=quay.io/fedora/fedora-silverblue:45
+ARG BASE_IMAGE=quay.io/fedora/fedora-silverblue:46@sha256:1abbc6f2ac7f6d3ba0f297ec787982e3cd6a3ff0c36fce4794ee7d4f3a9a3243
 # Noctalia Greeter's pinned tag and the sha256 of its archive: declared here,
 # before any FROM, so the stage that builds it and the step that installs it
 # read the same value (see the greeter-rpm stage).
