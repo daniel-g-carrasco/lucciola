@@ -1,0 +1,50 @@
+# The files Fedora's recipe for quay.io/fedora/fedora-silverblue writes, in no
+# package or changed after it, by sha256: verify-fedora-image.py accepts them
+# with this content and stops at another. When Fedora changes one, read the
+# new file in the image, then put its sha256 here.
+7042b087cb2c6ffe112cfe6dec81c5476e68cb7e3bf77f75abb3330a4f91b170  etc/audit/rules.d/audit.rules
+73197004d2b3cfedb7cd7b597456b49b50e3ffe756c5c9b292eb0225e03eee68  etc/authselect/authselect.conf
+d708aaec42f875da6c26fe2be6392839cb17db56fe3beec9a0287d95e3490627  etc/authselect/dconf-db
+f680d1c813b3a20639b00df27c4053c27d9b8aad2df4dffff43947fa9098fef1  etc/authselect/dconf-locks
+9e0ea3820ffe5b6ff6f4cea4896b40e244077830538ea824911759095f8b4a8a  etc/authselect/fingerprint-auth
+0195e2151d44596840c47ca0a585a73689070f840bd757a9dbff48536ea20077  etc/authselect/nsswitch.conf
+2e53f704372b6c7fb69cdc4dfd6c27456d642c83feff8b1588fa1f9cb1126cd0  etc/authselect/password-auth
+c1ecd4d1a5b5de7d26e3336cd33551d1d65e13751b5f46405183472895838a9d  etc/authselect/postlogin
+9e0ea3820ffe5b6ff6f4cea4896b40e244077830538ea824911759095f8b4a8a  etc/authselect/smartcard-auth
+9e0ea3820ffe5b6ff6f4cea4896b40e244077830538ea824911759095f8b4a8a  etc/authselect/switchable-auth
+2e53f704372b6c7fb69cdc4dfd6c27456d642c83feff8b1588fa1f9cb1126cd0  etc/authselect/system-auth
+85907f2a81cec2526ecf94651b3aec8c26a84a57276e0f75ad23a3f45cbc01d0  etc/crypto-policies/config
+8fee13e6ca2cae58b4e40c130708cfacbccafc4bd5d04a3b7833f27f8e6a208f  etc/crypto-policies/state/CURRENT.pol
+ecae097fb02a733ac98c03d7527fd923d5c9607c6a02feb5f0d388375f3e70dc  etc/crypto-policies/state/current
+6b6bd5e0d7ceb66de3b052a9702b7d96af053e9e9c6347f0fce0d91d2ab99c58  etc/cups/cups-browsed.conf
+7e1728a526cd15672ed11ef5db055f524f745938e1c308ac107a909dcc03caf7  etc/default/useradd
+f3fa5562fd6cf60df2c3d1f2e622c2a9c91e97f065be2a2687ed6ae9573ee041  etc/grub.d/00_tuned
+5beb0b35073b4b8779275c051effd6716b6466606f4f3e1e71e2552199c66c18  etc/sane.d/epsonds.conf
+80134a263d874d1687a43513a09b6cc8fdc2998e623c1c1670cb5769a85ce942  etc/selinux/config
+d92aea1e67e7a8e8f1fb009550095d16d3322373ceb82dc9d721b4ec1e5086b5  etc/selinux/semanage.conf
+9b94224f2e5fb55c66fcdf4fda1d93df6f4c2fd2920d29676c65e57a77027660  etc/xml/catalog
+dfeef65cea538bbb686bbcc179ef466112ea5729b72ff33e6729acd1f784bb55  usr/lib/dracut/dracut.conf.d/20-atomic-bootc-ostree.conf
+fc631a1f8ac5216dad7b5b7ef4fdf98b2f754281a1090c16c3f3f3f20a99bbf2  usr/lib/dracut/dracut.conf.d/20-atomic-nohostonly.conf
+93100898f8e2c32feeb65d2bd807acb12f357b983513ba479703f7a01b55d548  usr/lib/dracut/dracut.conf.d/20-atomic-nostrip.conf
+5de3cc4a0c041d1a47b18e5cb6b84eda1b43ae0f3f70d5757ca1170fd7f6246c  usr/lib/dracut/dracut.conf.d/20-atomic-tpm-luks.conf
+dd07a97f0d5f752f0c921440b0d76d657b3d72717ba2f427c2da765efd3c00b1  usr/lib/fedora-third-party/conf.d/fedora-workstation.conf
+18b181f830bc99790ad3b56f17e80e96cbbf1b2b9a4793082964975806c2c0ea  usr/lib/kernel/install.conf
+18b181f830bc99790ad3b56f17e80e96cbbf1b2b9a4793082964975806c2c0ea  usr/lib/kernel/install.conf.d/00-bootc-kernel-layout.conf
+06e212012ede5dfecf598f8cdb57bdb17450bb2a3e957598d2e0d23effff10d7  usr/lib/ostree/prepare-root.conf
+a31c3ae010657f96ca91b54b91cc2faec8b3d511b0507306edc6575d60d89b64  usr/lib/rpm/macros.d/macros.rpm-ostree
+beb4bc5630ee1f798e7abe8ab27a5dfc293edc08188def6c7120556cab1c64aa  usr/lib/systemd/journald.conf.d/10-persistent.conf
+11799686f00a6bfa248083b3a9894dc65de48157979fe9594906dc36eba0aa77  usr/lib/systemd/system-preset/81-atomic-desktop.preset
+4ccf8d9a4eff3cd26efee64f32f43c08e25b1aa20b5778fbad58448ac0551ca3  usr/lib/systemd/system/atomic-update-ca-trust.service
+e6f927b9639bcd15733062b14d4c3400eed4003027a7c1131ddf85fc93d262fa  usr/lib/systemd/system/bootloader-update.service.d/migrate-static-grub-config.conf
+c915a577653d85e9db034b122fc95965b9d44c3e4ea3a4071871166897a7e958  usr/lib/systemd/system/fedora-atomic-desktop-appstream-cache-refresh.service
+557a13cfa63004d1ff9f9e720ce546e948ae735611c8956ab9453ad3e486a710  usr/lib/systemd/system/fedora-atomic-desktop-mandb-update.service
+520d6b9c6ae270b900eb5db1f45e6f5295e15ace1ffb1c307123f84ff93633ad  usr/lib/tmpfiles.d/90-atomic-desktops-ownership-fixes.conf
+891c78f7cb9138ecd12350046508132a2547489361262f4e905df553a2412313  usr/lib/tmpfiles.d/90-silverblue-ownership-fixes.conf
+e4ed48d9a9b95c154bb06556ce8b878da64a24ccb49ff55e976a49715a4ab0d0  usr/lib/tmpfiles.d/rpm-ostree-0-integration-opt-usrlocal.conf
+f03c7703669ff2e6b9c8bde60bddf772a78bb9b0ca7b3b9770375c1f6fef89cf  usr/lib/tmpfiles.d/rpm-ostree-0-integration.conf
+45a88e003967ec6d258048c4b73df3e26d0980317f6ad90692c04f4e1e7d4c78  usr/share/authselect/vendor/local/nsswitch.conf
+5f89603dc80862194dfeb53288be9e08af0766ed47b17f6147e76a27d67ab2d0  usr/share/authselect/vendor/sssd/nsswitch.conf
+495473ec9b731026c1f3a02d46a86662b3081f3f4631931d9b74288996610211  usr/share/authselect/vendor/winbind/nsswitch.conf
+903d61b99ad241994ba08529c8e20c32f51147d2e8fb4e15122af066adf10f42  usr/share/dnf5/libdnf.conf.d/20-ostree-installonlypkgs.conf
+2cb82732c4b5bc8f1269830be9846c8d30971c67b3593e47bbd6bd69a89e79bf  usr/share/dnf5/libdnf.conf.d/20-ostree-protect_running_kernel.conf
+880dbd5a3e7b3de1475fc7ef6a0f89a68e86b3e308d5a72c760149b5226c93b6  usr/share/gnome-initial-setup/vendor.conf

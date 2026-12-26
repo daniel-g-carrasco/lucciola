@@ -33,6 +33,14 @@ KEY=/usr/lib/pki/containers/margine.pub
 SCOPES=(ghcr.io/daniel-g-carrasco/lucciola ghcr.io/daniel-g-carrasco/margine)
 
 [[ -s "$KEY" ]] || { err "missing $KEY (system_files)"; exit 1; }
+# ublue-os-signing leaves the policy in /usr/etc. Universal Blue's images have
+# it moved already; on Fedora's own (no policy in /etc, only the permissive
+# default of /usr/share/containers) it is moved here.
+if [[ ! -s "$POLICY" && -s "/usr$POLICY" ]]; then
+  mv "/usr$POLICY" "$POLICY"
+  rmdir -p --ignore-fail-on-non-empty "$(dirname "/usr$POLICY")"
+  log "image trust: ublue-os-signing's policy moved to $POLICY"
+fi
 [[ -s "$POLICY" ]] || { err "missing $POLICY in the base image"; exit 1; }
 for scope in "${SCOPES[@]}"; do
   f="/etc/containers/registries.d/${scope##*/}.yaml"

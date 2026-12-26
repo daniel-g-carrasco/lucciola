@@ -1,0 +1,9 @@
+# A program added to the image, in no package, is the first thing the check is
+# for.
+name = "fedora-image-any-loose-file"
+file = ".github/scripts/verify-fedora-image.py"
+old = '''        return why
+'''
+new = '''        return None
+'''
+must_fail = "python3 tests/verify-fedora-image.test.py"

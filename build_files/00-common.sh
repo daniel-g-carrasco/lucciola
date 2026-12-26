@@ -207,6 +207,38 @@ verify_rpmfusion_keys() {
   return $rc
 }
 
+# copr_enable_direct <owner/project> <fingerprint>
+# Writes the repo file `dnf copr enable` would write, without talking to
+# the COPR API. The API (copr.fedorainfracloud.org/api_3/rpmrepo/...) is
+# the fragile half of COPR: on 2026-08-30 it timed out for hours (curl 28,
+# five attempts each) and killed three builds in a row, while the download
+# backend answered in under a second. Packages, metadata and the signing
+# key all live on the backend, so the API is not needed at all. Same repo
+# id as dnf's, so --enablerepo/--disablerepo and the scrub globs still work.
+copr_enable_direct() {
+  local project="$1" fpr="$2"
+  local owner="${project%%/*}" name="${project##*/}"
+  local base="https://download.copr.fedorainfracloud.org/results/${owner}/${name}"
+  local key="/run/copr-${name}.gpg"
+  local repo="/etc/yum.repos.d/_copr:copr.fedorainfracloud.org:${owner}:${name}.repo"
+  retry_curl_strict "${base}/pubkey.gpg" "$key" || return 1
+  verify_key_fpr "$key" "$fpr" "copr ${project}" || return 1
+  rpm --import "$key" || return 1
+  cat > "$repo" <<REPOEOF
+[copr:copr.fedorainfracloud.org:${owner}:${name}]
+name=Copr repo for ${name} owned by ${owner}
+baseurl=${base}/fedora-\$releasever-\$basearch/
+type=rpm-md
+skip_if_unavailable=False
+gpgcheck=1
+gpgkey=file://${key}
+repo_gpgcheck=0
+enabled=1
+enabled_metadata=1
+REPOEOF
+  log "COPR ${project}: repo written against the download backend (no API), key pinned"
+}
+
 # --- A Fedora build pinned by version: the repositories, then Koji --------
 # A build pinned to its version-release (kernel-devel of the base's kernel
 # for the kernel reserve, Lucciola's Noctalia) does not stay in the

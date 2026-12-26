@@ -1,0 +1,7 @@
+# rpm lets data added after the signed part of a header win over it: digests
+# read from the whole header are an attacker's to choose.
+name = "fedora-image-unsigned-header"
+file = ".github/scripts/verify-fedora-image.py"
+old = '''zip(h["filenames"], h["filedigests"],'''
+new = '''zip(stored["filenames"], stored["filedigests"],'''
+must_fail = "python3 tests/verify-fedora-image.test.py"

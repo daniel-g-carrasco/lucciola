@@ -254,6 +254,23 @@ jobs:
         # resolve stops at once; only x86_64 and noarch replacements are
         # aligned, never the i686 chain. See tests/gaming-align.test.sh.
         run: bash tests/gaming-align.test.sh
+      - name: Fedora's unsigned image is what its signed packages make
+        # .github/scripts/verify-fedora-image.py on a small tree: a changed or
+        # added program, a setuid bit, a password, a second root, a unit or a
+        # link in no package, a header with another signature or with none are
+        # each refused and named. The signatures also with the real rpm, the
+        # one the build uses. See tests/verify-fedora-image.test.py.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends python3-rpm >/dev/null
+          RPM_REQUIRED=1 /usr/bin/python3 tests/verify-fedora-image.test.py
+      - name: Full codecs on a base with Fedora's own media libraries
+        # build_files/custom-kernel/full-codecs.sh on a fake dnf and rpm: a
+        # base that has the codecs is left alone; on Fedora's own image
+        # negativo17 goes ahead of Fedora first, and the build stops when the
+        # replacement takes more than Fedora's reduced builds. See
+        # tests/full-codecs.test.sh.
+        run: bash tests/full-codecs.test.sh
       - name: The native gaming list, and the helper that layers it
         # gaming-native-packages.txt: a library in two builds is name.x86_64
         # and name.i686, never a plain name beside name.i686 (dnf and

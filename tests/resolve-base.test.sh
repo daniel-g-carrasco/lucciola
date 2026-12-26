@@ -4,7 +4,7 @@
 #   - .github/scripts/resolve-base.sh against a fake skopeo and a fake
 #     cosign: what it prints for each kind of reference, that a failed or
 #     odd lookup stops it, and that so does a base Universal Blue did not
-#     sign;
+#     sign, or a Fedora image whose content does not check out;
 #   - build.yml, read as YAML: the build's BASE_IMAGE, the base.digest and
 #     base.name labels (before and after chunking) all come from that one
 #     step, which cannot be skipped over on error, and nothing else looks
@@ -38,13 +38,21 @@ echo "$*" >> "$COSIGN_LOG"
 [ "$4" = "$FAKE_SIGNED" ] && [ "${3##*/}" = "$FAKE_KEY" ] && exit 0
 echo "Error: no matching signatures" >&2; exit 1
 STUB
-chmod +x "$T/bin/skopeo" "$T/bin/cosign"
+# The check of Fedora's image (tests/verify-fedora-image.test.py has it):
+# here only that it is asked, for which digest, and that its answer counts.
+cat > "$T/bin/fedora-check" <<'STUB'
+#!/bin/sh
+echo "$*" >> "$FEDORA_LOG"
+exit "${FAKE_FEDORA:-0}"
+STUB
+chmod +x "$T/bin/skopeo" "$T/bin/cosign" "$T/bin/fedora-check"
 UB=ghcr.io/ublue-os/silverblue-main
 resolve() {  # resolve <ref> ; sets RC, output in $T/out
-  RC=0; : > "$T/cosign.log"
+  RC=0; : > "$T/cosign.log"; : > "$T/fedora.log"
   env -i PATH="$T/bin:/usr/bin:/bin" FAKE_DIGEST="${FAKE_DIGEST-$D1}" FAKE_FAIL="${FAKE_FAIL:-}" \
     FAKE_SIGNED="${FAKE_SIGNED-$UB@$D1}" FAKE_LATE="${FAKE_LATE:-}" COSIGN_LOG="$T/cosign.log" COSIGN_WAITS="0 0" \
     FAKE_KEY="${FAKE_KEY-ublue-os.pub}" TRIAL="${TRIAL:-}" \
+    FEDORA_CHECK="$T/bin/fedora-check" FEDORA_LOG="$T/fedora.log" FAKE_FEDORA="${FAKE_FEDORA:-0}" \
     bash "$SCRIPT" "$1" > "$T/out" 2>&1 || RC=$?
 }
 has() { grep -qxF "$1" "$T/out"; }
@@ -65,6 +73,14 @@ check "not signed, on a trial: no build either (rc $RC)" [ "$RC" = 1 ]
 check "not signed: nothing for GITHUB_OUTPUT" bash -c "! grep -q '^base=' '$T/out'"
 FAKE_LATE=1 resolve ghcr.io/ublue-os/silverblue-main:45
 check "signed a moment later: resolved"   [ "$RC" = 0 ]
+FS=quay.io/fedora/fedora-silverblue
+resolve "$FS:45"
+check "Fedora's image: resolved, that digest checked" [ "$RC" = 0 -a "$(cat "$T/fedora.log")" = "$FS@$D1" ]
+FAKE_FEDORA=1 resolve "$FS:45"
+check "Fedora's image, not what it says: no build (rc $RC)" [ "$RC" = 1 ]
+TRIAL=true FAKE_FEDORA=1 resolve "$FS:45"
+check "Fedora's image, not what it says, on a trial: no build either (rc $RC)" [ "$RC" = 1 ]
+check "Fedora's image, not what it says: nothing for GITHUB_OUTPUT" bash -c "! grep -q '^base=' '$T/out'"
 resolve localhost:5000/lab/base:44
 check "another registry, not a trial: no build (rc $RC)" [ "$RC" = 1 ]
 check "another registry, not a trial: nothing for GITHUB_OUTPUT" bash -c "! grep -q '^base=' '$T/out'"
