@@ -757,7 +757,7 @@ html[data-going="home"]::view-transition-new(root) { --arrive: -48px; }
     <div class="cmd"><pre>ujust lucciola-kernel fedora</pre><button type="button">Copy</button></div>
     <div class="cmd"><pre>systemctl reboot</pre><button type="button">Copy</button></div>
     <p>The same page shows which kernel you run; after the switch, its button reads Switch to the CachyOS Kernel. In a terminal, <code>ujust lucciola-kernel</code> shows which kernel you run, and <code>ujust lucciola-kernel cachyos</code> brings the CachyOS kernel back. Your files, settings, and apps stay either way.</p>
-    <p class="note">If your disk unlocks through the TPM, the first start after a switch asks for the passphrase. Once it has started, run <code>ujust lucciola-tpm-unlock enable</code> and the TPM unlocks it again.</p>
+    <p class="note">If your disk unlocks through the TPM, the first start after a switch asks for the passphrase. Once it has started, press Let the TPM In Again on the same page, or run <code>ujust lucciola-tpm-unlock enable</code>, and the TPM unlocks it again.</p>
     <p>On a processor without x86-64-v3, switch to Lucciola straight onto Fedora’s kernel: in step 2 of <a href="#g-install">switch to lucciola</a>, write <code>lucciola:fedora-kernel</code> in place of <code>lucciola:stable</code>. Fedora signs its own kernel, so it starts with Secure Boot on, and you can skip step 1.</p>
   </section>
 

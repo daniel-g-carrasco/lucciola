@@ -1,0 +1,9 @@
+# After a kernel switch the TPM key is still on the disk and the status says
+# "on", but the TPM no longer gives it: the button that enrolls again must be
+# there. It was hidden in that state until 2026-12-26, while the confirmation
+# dialogs sent people to it.
+name = "tpm-again-button-greyed"
+file = "build_files/system_files/usr/libexec/margine/system-gui"
+old = '''can_enable = state == "on" or (state in ("off", "half") and ready)'''
+new = '''can_enable = state in ("off", "half") and ready'''
+must_fail = "python3 -B tests/system-logic.test.py"
