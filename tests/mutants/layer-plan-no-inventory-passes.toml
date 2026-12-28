@@ -1,0 +1,8 @@
+# Without the image's package inventory every i686 row lacks an image twin,
+# and the check on the pairs passed on the layer's rows alone (Astra's
+# second review of the gaming layer, 2026-12-14). plan_verdict now fails.
+name = "layer-plan-no-inventory-passes"
+file = ".github/scripts/layer-plan.sh"
+old = '''  if [[ ! -s "$installed" ]]; then'''
+new = '''  if false; then'''
+must_fail = "bash tests/layer-resolve.test.sh"

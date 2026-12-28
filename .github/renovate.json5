@@ -11,6 +11,16 @@
   // outage. Rebasing when main moves is what makes the automation
   // self-sufficient: fresh checks, then Renovate merges on its own.
   rebaseWhen: 'behind-base-branch',
+  // scrcpy-pin-sha.yml adds the signed sha256 to Renovate's scrcpy branch,
+  // as github-actions[bot]. Renovate took that commit for a person's and
+  // left the branch alone for good: the pull request for 5.1 was still
+  // waiting when 5.2 came out (2026-12-25). Now Renovate rebases it and the
+  // workflow sets the hash again. A commit made with the workflow's token
+  // starts no checks: when the pull request is to be merged, close and reopen
+  // it, and they run on its last commit.
+  gitIgnoredAuthors: [
+    '41898282+github-actions[bot]@users.noreply.github.com',
+  ],
   // Archived Margine files (docs/history/, e.g. the live ISO's Containerfile)
   // are not maintained: no update PRs for them (2026-10-20). Setting
   // ignorePaths replaces the preset's list, so its entries are repeated.
@@ -106,8 +116,11 @@
       // Fedora-only mutant): they must be the Fedora the image is built on.
       // A new Fedora release moves them when the base moves, by hand in the
       // same PR (2026-12-11: #127 proposed fedora:46 under a Fedora 45 image).
+      // So must the base, which has a tag 46 while that is still Rawhide
+      // (2026-12-26, #173): build_files/11-fedora-release-gate says when.
       matchDepNames: [
         'registry.fedoraproject.org/fedora',
+        'quay.io/fedora/fedora-silverblue',
       ],
       allowedVersions: '45',
     },
@@ -127,12 +140,25 @@
     },
     {
       // Umbriel and its portal are released together and built in one stage
-      // (the Containerfile's umbriel-rpm): one PR moves both.
+      // (the Containerfile's umbriel-rpm). Noctalia, the shell, talks to
+      // Umbriel over its IPC and supports only its latest release: Umbriel
+      // 1.0.0 renamed its workspaces and Noctalia 5.6.0's dock stopped seeing
+      // windows until 5.7.0 (2026-12-13). So the three move in one PR, tested
+      // together in its build and boot.
       matchDepNames: [
         'noctalia-dev/umbriel',
         'noctalia-dev/xdg-desktop-portal-umbriel',
+        'noctalia-dev/noctalia',
       ],
-      groupName: 'Umbriel',
+      groupName: 'Umbriel and Noctalia',
+    },
+    {
+      // Lucciola installs Fedora's noctalia package, which Fedora builds
+      // within a day of a release: wait for it before proposing the tag.
+      matchDepNames: [
+        'noctalia-dev/noctalia',
+      ],
+      minimumReleaseAge: '2 days',
     },
     {
       enabled: false,
@@ -234,6 +260,44 @@
       ],
       matchStrings: [
         '# renovate: depName=(?<depName>noctalia-dev/[a-z-]+)\\nARG UMBRIEL_(?:PORTAL_)?VERSION=(?<currentValue>\\d+\\.\\d+\\.\\d+)\\n',
+      ],
+      datasourceTemplate: 'github-releases',
+      extractVersionTemplate: '^v(?<version>.+)$',
+    },
+    {
+      // game-devices-udev, the controller and VR udev rules, pinned tag in
+      // build_files/65-game-devices/install.sh (2026-12-14). The project
+      // lives on Codeberg, a Forgejo: its tags are read there. Proposed,
+      // never automerged (the build_files rule above holds the PR for a
+      // reviewer and labels it vm-test), and nothing re-hashes the archive:
+      // upstream publishes no signed checksums. The PR changes the version
+      // line and leaves GAME_DEVICES_UDEV_SHA256, and no pull request
+      // builds the image (build.yml runs on main), so what stops it is a
+      // check of the PR itself: lint.yml, job build-inputs-need-vm-test,
+      // step "The game-devices-udev pin is a tag with its own sha256"
+      // (.github/scripts/game-devices-pin.sh) is red until the reviewer
+      // has read the tag's rules and set the sha256 (install.sh says what
+      // to read), and then compares it with the archive at the tag's
+      // address. The build on main checks the sha256 again.
+      customType: 'regex',
+      managerFilePatterns: ['/build_files/65-game-devices/install\\.sh$/'],
+      matchStrings: ['GAME_DEVICES_UDEV_VERSION=(?<currentValue>\\d+\\.\\d+(\\.\\d+)?)'],
+      depNameTemplate: 'fabiscafe/game-devices-udev',
+      datasourceTemplate: 'forgejo-tags',
+      registryUrlTemplate: 'https://codeberg.org',
+    },
+    {
+      // Noctalia, pinned as Fedora's build in the Containerfile
+      // (NOCTALIA_VR=<version>-<release>; build.sh adds the Fedora tag). The
+      // release is left as it is: a new version is Fedora's -1, and a later
+      // Fedora rebuild of the same version is still moved by hand. Grouped
+      // with Umbriel and held for a reviewer and a test boot like it.
+      customType: 'regex',
+      managerFilePatterns: [
+        '/^Containerfile$/',
+      ],
+      matchStrings: [
+        '# renovate: depName=(?<depName>noctalia-dev/noctalia)\\nARG NOCTALIA_VR=(?<currentValue>\\d+\\.\\d+\\.\\d+)-\\d+\\n',
       ],
       datasourceTemplate: 'github-releases',
       extractVersionTemplate: '^v(?<version>.+)$',

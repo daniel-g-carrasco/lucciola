@@ -1,0 +1,8 @@
+# A copy of the rules is a copy at any priority: looked for at upstream's
+# 71 alone, as until 2026-12-14, a packager's 60-valve-controllers.rules
+# stays in the image and answers before the pinned rules.
+name = "game-devices-stale-one-priority"
+file = "build_files/65-game-devices/game-devices-udev.sh"
+old = '''  [[ "$base" =~ ^[0-9]+-(.+)$ ]] && base="${BASH_REMATCH[1]}"'''
+new = '''  [[ "$base" =~ ^71-(.+)$ ]] && base="${BASH_REMATCH[1]}"'''
+must_fail = "bash tests/game-devices-udev.test.sh"

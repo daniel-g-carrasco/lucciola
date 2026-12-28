@@ -1,0 +1,8 @@
+# A default base moved to a registry without a key here must stop the build
+# until the key is added: only a trial may go on unverified.
+name = "resolve-base-other-registry"
+file = ".github/scripts/resolve-base.sh"
+old = '''only a trial build may use a base that is not verified" >&2
+      exit 1'''
+new = '''only a trial build may use a base that is not verified" >&2'''
+must_fail = "bash tests/resolve-base.test.sh"

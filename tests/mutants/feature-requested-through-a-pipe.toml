@@ -1,0 +1,9 @@
+# is_requested as it was until 2026-12-16: a pipe into grep -q, in a
+# subshell that loses the cache. Under pipefail a grep that matched early
+# could fail the pipeline with SIGPIPE, and a requested package counted as
+# not requested (the Gaming row Partial, Remove leaving packages behind).
+name = "feature-requested-through-a-pipe"
+file = "build_files/system_files/usr/libexec/lucciola/feature"
+old = '''is_requested() { load_requested; grep -qxF -- "$1" <<<"$REQUESTED"; }'''
+new = '''is_requested() { { load_requested; printf '%s\n' "$REQUESTED"; } | grep -qx -- "$1"; }'''
+must_fail = "bash tests/gaming-layer.test.sh"

@@ -22,7 +22,7 @@ for name in "${NAMES[@]}"; do
   found=0
   for dir in /usr/share/icons/hicolor /usr/share/icons/Adwaita; do
     [ -d "$dir" ] || continue
-    if find "$dir" -name "${name}.svg" -print -quit | grep -q .; then found=1; break; fi
+    if find "$dir" -name "${name}.svg" -print -quit | grep . >/dev/null; then found=1; break; fi
   done
   if [ "$found" -eq 0 ]; then
     echo "::error::icon not found in the image: ${name}"

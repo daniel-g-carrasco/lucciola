@@ -1,0 +1,7 @@
+# The gate without its fallback: a watch-due.sh that breaks leaves the answer
+# empty instead of saying a watch is due.
+name = "watch-due-no-answer-skips"
+file = ".github/workflows/base-watch.yml"
+old = '''          due="$(.github/scripts/watch-due.sh)" || due=true'''
+new = '''          due="$(.github/scripts/watch-due.sh)" || true'''
+must_fail = "bash tests/watch-due.test.sh"

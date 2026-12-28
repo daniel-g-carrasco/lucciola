@@ -1,0 +1,9 @@
+# A list cut off halfway makes packages that changed vendor look new, and new
+# ones are only reported: the step has to stop when podman fails.
+name = "package-guard-half-a-list"
+file = ".github/scripts/compare-packages.sh"
+old = '''set -euo pipefail
+enforce=()'''
+new = '''set -eu
+enforce=()'''
+must_fail = "bash tests/package-removal-guard.test.sh"

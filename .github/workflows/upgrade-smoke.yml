@@ -153,7 +153,7 @@ jobs:
             if [[ "$ref" == *"@sha256:"* ]]; then base="${ref%@*}"; digest="${ref#*@}"
               # tag@digest: the digest wins; skopeo refuses a tag and a digest together
               if [[ "${base##*/}" == *:* ]]; then base="${base%:*}"; fi
-            else base="${ref%:*}"; digest="$(sudo skopeo inspect --no-tags --format '{{.Digest}}' "docker://$ref")"; fi
+            else base="${ref%:*}"; digest="$(sudo skopeo inspect --retry-times 3 --no-tags --format '{{.Digest}}' "docker://$ref")"; fi
             echo "${base}@${digest}"
           }
           FROM="$(resolve "$FROM_REF")"; TO="$(resolve "$TO_REF")"
@@ -174,7 +174,7 @@ jobs:
           echo "from=$FROM" >> "$GITHUB_OUTPUT"; echo "to=$TO" >> "$GITHUB_OUTPUT"
           echo "Installed system: $FROM"; echo "Target image:     $TO"
           for r in "$FROM" "$TO"; do
-            sudo skopeo inspect --no-tags "docker://$r" | python3 -c '
+            sudo skopeo inspect --retry-times 3 --no-tags "docker://$r" | python3 -c '
           import json,sys; d=json.load(sys.stdin); l=d.get("Labels",{})
           print("  base", l.get("org.opencontainers.image.base.name","?"), "| created", d.get("Created","")[:16], "| rev", l.get("org.opencontainers.image.revision","?")[:7])'
           done
@@ -184,25 +184,12 @@ jobs:
           FROM: ${{ steps.ref.outputs.from }}
         run: |
           set -euo pipefail
-          mkdir -p output
-          sudo podman pull "$FROM"
           # A login for the serial console: user "probe" in wheel, password
           # generated here and handed to the driver through the environment.
           PW="$(openssl rand -hex 12)"; echo "::add-mask::$PW"; echo "UPGRADE_PASSWORD=$PW" >> "$GITHUB_ENV"
           HASH="$(openssl passwd -6 "$PW")"
           sed "s|@PASSWORD_HASH@|$HASH|" disk_config/disk-upgrade.toml > disk-upgrade.toml
-          sudo podman run --rm \
-            --privileged \
-            --security-opt label=type:unconfined_t \
-            -v "$(pwd)/output:/output" \
-            -v /var/lib/containers/storage:/var/lib/containers/storage \
-            -v "$(pwd)/disk-upgrade.toml:/config.toml:ro" \
-            quay.io/centos-bootc/bootc-image-builder@sha256:7ae88b8d6f2cabfa971d7836b96d6cac19cd1384e658031bd154f9687e929905 \
-            --type qcow2 \
-            --rootfs btrfs \
-            "$FROM"
-          ls -la output/qcow2/
-          sudo chown "$(id -u):$(id -g)" -R output/
+          .github/scripts/build-qcow2.sh "$FROM" disk-upgrade.toml
 
       - name: Prepare Secure Boot variables (Microsoft keys + Margine MOK)
         # The certificate comes from the NEW image: it is its kernel that must

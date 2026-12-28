@@ -1,0 +1,8 @@
+# The archive comes from the network and its rules decide who may open a
+# device: without the sha256 check whatever is served at the tag's address
+# becomes udev rules, read as root.
+name = "game-devices-no-sha-check"
+file = "build_files/65-game-devices/game-devices-udev.sh"
+old = '''    || { err "game-devices-udev $version: the archive is not the one pinned (sha256 $(sha256sum "$archive" | cut -d' ' -f1), expected $sha256)"; return 1; }'''
+new = '''    || true'''
+must_fail = "bash tests/game-devices-udev.test.sh"

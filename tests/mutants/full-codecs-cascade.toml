@@ -1,0 +1,8 @@
+# Replacing Fedora's media libraries with --allowerasing may take only
+# Fedora's reduced builds: without the check the build ships a desktop with
+# pieces missing, as on 2026-10-11 (12-base-trim, THE CASCADE).
+name = "full-codecs-cascade"
+file = "build_files/custom-kernel/full-codecs.sh"
+old = '''  if [[ -n "$gone" ]]; then'''
+new = '''  if false; then'''
+must_fail = "bash tests/full-codecs.test.sh"

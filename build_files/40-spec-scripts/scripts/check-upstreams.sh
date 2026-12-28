@@ -13,7 +13,7 @@
 set -euo pipefail
 
 # Resolve repo root (works from anywhere)
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 # CHECK_UPSTREAMS_DOC: another document, for tests/check-upstreams.test.sh.
 DOC="${CHECK_UPSTREAMS_DOC:-${REPO_ROOT}/docs/upstream-inspirations.md}"
 
@@ -23,10 +23,9 @@ if [[ ! -f "$DOC" ]]; then
 fi
 
 declare -A repos=(
-  # The FROM base of every image since 2026-10-11 (silverblue-main). It was
-  # missing from this list until the 2026-11 review: a package dropped from
-  # the base (ublue-os-udev-rules, 2026-10-26) or a unit added to it (the
-  # two bootc-update-* units of baseline drift #59) shows up here first.
+  # The FROM base from 2026-10-11 to 2026-12-26 (silverblue-main). What it
+  # adds to Fedora's Silverblue is ours to add since then (15-devstack,
+  # full-codecs.sh, 12-base-trim), so a change of theirs is still one to read.
   [main]="ublue-os/main"
   [bluefin]="ublue-os/bluefin"
   [origami]="john-holt4/Origami-Linux"   # GitHub mirror; canonical is on GitLab
@@ -148,8 +147,8 @@ for name in $(echo "${!gitlab_repos[@]}" | tr ' ' '\n' | sort); do
   report "$name" "$repo" "https://gitlab.com/$repo/-/commits/main" "$(count "$json" '.author_name')"
 done
 
-# What the base installs and removes lives in ublue-os/main's build_files/
-# and packages.json: every commit there is listed, bots included, because
+# What Universal Blue adds to Fedora and removes lives in ublue-os/main's
+# build_files/ and packages.json: every commit there is listed, bots included, because
 # one of them can take a package away (#3157, 2026-11-29: kernel-tools,
 # found only when the package-removal guard stopped the build).
 echo
@@ -170,7 +169,7 @@ else
     <<<"$base_pages")
   if [[ -n "$base" ]]; then
     any_activity=1
-    echo "ublue-os/main: $(grep -c . <<<"$base") new commit(s) to build_files/ or packages.json, what the base installs and removes:"
+    echo "ublue-os/main: $(grep -c . <<<"$base") new commit(s) to build_files/ or packages.json, what Universal Blue adds to Fedora and removes:"
     echo "$base"
   else
     echo "ublue-os/main: nothing new in build_files/ or packages.json."

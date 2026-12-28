@@ -1,0 +1,10 @@
+# For the system Sunshine Flatpak only. Its virtual gamepads can expose
+# hidraw and event nodes. Leave device ownership and mode to the distro.
+ACTION=="remove", GOTO="lucciola_sunshine_end"
+TEST!="/var/lib/flatpak/app/dev.lizardbyte.app.Sunshine/current/active/metadata", GOTO="lucciola_sunshine_end"
+SUBSYSTEM=="hidraw", KERNEL=="hidraw*", IMPORT{parent}="HID_*"
+SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ENV{HID_PHYS}=="libvirtualhid/uhid/*", TAG+="uaccess"
+SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ENV{HID_NAME}=="Sunshine (libvirtualhid)*", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{phys}=="libvirtualhid/uhid/*", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="Sunshine (libvirtualhid)*", TAG+="uaccess"
+LABEL="lucciola_sunshine_end"

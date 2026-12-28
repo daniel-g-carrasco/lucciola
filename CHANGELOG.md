@@ -7,6 +7,310 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Added (2026-12-26)
+- A build stops when a package comes from a different vendor from the one it
+  has in the published image, unless the change is listed. On 25 December
+  Fedora's graphics libraries took the place of the full ones without a name
+  changing, and no check compared who made a package.
+- The image with Fedora's kernel gets the same check: but for the kernel it
+  must have the packages of the published image it is built for, from the
+  same vendors.
+
+### Changed (2026-12-26)
+- Lucciola is built on Fedora's own Silverblue image, published every
+  night. The base before it, Universal Blue's, is built on a Fedora image
+  that has not moved since 22 December, and Fedora's fixes came late with
+  it. What Universal Blue added is still there: the build adds it itself.
+
+### Fixed (2026-12-26)
+- A download that breaks off while an image is tested is tried again, up to
+  three times. One broken connection left the published image behind until
+  somebody ran the test again.
+- With Fedora's kernel, mcelog.service no longer shows as failed on an AMD
+  processor it does not support: it is skipped. The failed service stopped
+  the publication of the kernel reserve whenever its test ran on an AMD
+  machine.
+
+### Added (2026-12-26)
+- The image can also be built on Fedora's own Silverblue
+  (quay.io/fedora/fedora-silverblue), as a trial: the build adds what
+  Universal Blue's base brings, codecs included, and removes Fedora's
+  marks.
+- Fedora does not sign that image, so the build checks it before using it:
+  every package must carry the signature of Fedora's release key, and every
+  file must be its package's, one the image's own tools make again the same,
+  or one reviewed here. A program, a service switched on or off, a sign-in
+  rule, a certificate or a password that is not stops the build. The caches
+  and SELinux's compiled policy are only checked not to be programs.
+
+### Fixed (2026-12-26)
+- The image of 25 December (lucciola.20261225) has Fedora's graphics
+  libraries, which cannot play H.264 and HEVC video on the GPU, in place of
+  the full ones: it was built while the repository of the full ones had its
+  32-bit and 64-bit versions out of step. The next image has the full ones
+  again, and a build that would swap them now stops.
+
+### Security (2026-12-26)
+- The image installs the fixes Fedora rates critical or important even
+  when the base has not picked them up yet. The first ones are for hplip
+  (printers and scanners) and realmd. The kernel and the boot loader
+  still get theirs with the base.
+
+### Fixed (2026-12-26)
+- Lucciola System offers "Let the TPM In Again" when the TPM already
+  unlocks the disk. After a kernel switch or a firmware change the disk
+  asks its passphrase, and the button the app pointed to was hidden.
+
+### Security (2026-12-25)
+- The build checks Universal Blue's signature on the base image before
+  building on it, and stops when it is missing.
+
+### Changed (2026-12-25)
+- The daily alarm reports a base that has not moved for a week (it was
+  two), and one that Universal Blue still rebuilds on a Fedora image that
+  has not moved for a week.
+- A library, Perl or Python module that Universal Blue's base no longer
+  needs, and that nothing in Lucciola names, no longer holds back the
+  image and its security updates. Any other package that leaves still
+  does, until someone has looked.
+- When the image cannot be built or promoted, one issue says why and
+  since when, and closes itself when it can again.
+- The guide names the page and the button of Lucciola System first, and
+  the terminal command after: the key's state, the app set, the developer
+  layer, updating, going back a version, the kernel switch, the disk
+  unlock with its PIN, the boot menu lock, the system check and the
+  problem report.
+
+### Removed (2026-12-25)
+- perl-AutoLoader left the image: perl-Net-SSLeay 2.00 no longer
+  requires it and nothing else in the image uses it.
+
+### Fixed (2026-12-22)
+- The system check recognizes a VM booted from a registry digest and
+  checks the exact repository for both tagged and pinned images.
+
+### Changed (2026-12-20)
+- A short power-button press requests suspend and respects sleep
+  inhibitors. A later logind drop-in can override this default.
+- Noctalia 5.8.0 retries fingerprint verification after a thermal
+  cutoff when the display wakes or you interact with the lock screen.
+  The login screen remains on Noctalia Greeter 1.7.3.
+
+### Fixed (2026-12-20)
+- Removing layered packages stops before changing apps or repositories
+  if rpm-ostree cannot report what was requested.
+- Build checks now read the full command output before deciding whether
+  packages, dependencies or kernel signatures are missing.
+- Sunshine checks access to virtual input and gamepad devices separately.
+  Setup uses the system input rules and links the packaged user service.
+  Use Install again if the gamepad module is missing.
+- The system check reads the booted image, enrolled keys and failed
+  services without requesting a password. It checks the GDM defaults
+  independently of your personal wallpaper and Homebrew settings.
+- The keyring status command no longer retries a failed query five times.
+  The USB rules can resolve the plugdev group without adding any members.
+- Fedora Atomic now handles CA updates. The image check detects a return
+  of the competing boot service.
+
+### Fixed (2026-12-19, Umbriel)
+- **"Show in folder" in Zen and Firefox brings Files forward.** When a Files
+  window already had that folder open, perhaps off screen or on another
+  workspace, the click only marked it as urgent and nothing seemed to
+  happen: these browsers do not pass on the permission to take the focus.
+  Umbriel now honours Files' requests. This holds for every request, so a
+  script that opens a folder brings Files forward too; to turn it off, put
+  the same window rule with `focus_on_activate = false` in
+  `~/.config/umbriel/lucciola.toml`.
+
+### Fixed (2026-12-16, Lucciola System)
+- **The state of a layer no longer changes at random.** The check of
+  what rpm-ostree was asked to install could count a requested package as
+  missing when the machine was busy: the Gaming row could say *Partial*
+  with the whole native variant requested, and *Remove* could leave some
+  of its packages behind. It also asked rpm-ostree once per package; it
+  now asks once.
+- **An update on a machine with layers takes the right path every
+  time.** The same fault could make the update miss that the machine has
+  layered packages and try `bootc upgrade`, which refuses them. It now
+  reads rpm-ostree's whole answer before deciding.
+
+### Changed (2026-12-16, builds)
+- **A Fedora update that breaks a layer is caught within hours, not a
+  day.** The check that every on-demand layer still installs against
+  :stable, and that starts a rebuild when one does not, was meant to run
+  every six hours; GitHub ran about one scheduled run in two, hours late,
+  and in December 16 to 24 hours apart. It now ticks every hour and runs
+  when no check has completed in the last five and a half hours.
+
+### Changed (2026-12-17, disk backup commands)
+- The Noctalia disk backup panel now calls `~/.local/bin/backup-disk` for
+  status and controls. Update the helper and user service together.
+
+### Added (2026-12-17, disk backup indicator)
+- **An optional Noctalia plugin for encrypted disk backups**,
+  `lucciola/disk_backup`. It reads the state written by the `backup-disk`
+  script of home-organization-template: while a backup runs the bar shows
+  the phase and the percentage, and the panel the files, the data and the
+  time left; at rest it shows the last run (when, how long, data added).
+  The panel can start or stop a backup, keep the disk powered on at the
+  end, eject the disk and open the log. The indicator appears when the
+  disk is plugged in, a backup runs or the last one is too old. It is off
+  by default: `noctalia msg plugins enable lucciola/disk_backup`.
+
+### Changed (2026-12-15, base image)
+- **Lucciola now builds on Universal Blue's new base, a Fedora Remix.**
+  Universal Blue moved its images from Fedora's own desktops to the Fedora
+  Remix ones (ublue-os/main#3187): generic logos instead of Fedora's, and
+  no Fedora wallpapers, browser presets or Toolbox. Lucciola's look does
+  not change, since its logos and wallpaper are its own. **Toolbox stays**:
+  Lucciola now installs it itself, so `toolbox enter` and the toolboxes
+  you have keep working.
+- On the new base the certificate store is rebuilt once at boot. It also
+  carries Fedora Atomic's own service for that, beside the one Universal
+  Blue enables, and on a first boot the two ran together and one failed;
+  Universal Blue's now stands down where Fedora Atomic's is present.
+- The image is rebuilt against today's Fedora updates. That makes a
+  machine with the native gaming layer able to update again: Fedora
+  replaced liblerc 4.3.0 with 4.3.1 overnight, and the 32-bit 4.3.0 that
+  Steam's libraries need against yesterday's image is no longer served.
+
+### Changed (2026-12-15, Umbriel 1.1.0)
+- **Umbriel 1.1.0, its portal 1.1.0 and the login screen 1.7.3.** What
+  changes for you:
+  - the spread overview shows a live strip of the workspaces: click one
+    to switch, drop a window's card on it to move the window there, also
+    to another screen; closing the overview focuses the highlighted
+    window, Escape keeps the one you had;
+  - switching workspaces with more than one monitor works again, and
+    named workspaces keep their order when a monitor goes away;
+  - fixes: no stall when closing windows with blur on, fullscreen windows
+    stay put when the focus moves to another screen, small X11 tool
+    windows stay with their parent, no crash when a window closes while
+    its keyboard layout is remembered;
+  - screen sharing can share a region of a screen;
+  - the login screen waits for the graphics cards named in
+    `WLR_DRM_DEVICES`.
+
+  Noctalia stays at 5.7.0, which works with Umbriel 1.1.0: Noctalia 5.8.0,
+  released with it, changes for Umbriel only the order of tabbed windows
+  in the taskbar, and Fedora has not published it yet. It follows as soon
+  as Fedora does. Lucciola's two colour patches to Umbriel and nine to the
+  login screen apply unchanged.
+
+### Added (2026-12-14, native gaming layer)
+- **The native gaming layer brings more of what a gaming system has.**
+  `ujust lucciola-gaming-native` (in Lucciola System: Gaming, with *Native
+  Variant* on) now also adds, all from Fedora's own repositories:
+  - **vkBasalt for 32-bit games**: post-processing worked for 64-bit games
+    only;
+  - **libFAudio**, 64 and 32 bit (XAudio2 sound for games under Wine):
+    until now it came only because Lutris recommends it;
+  - **winetricks**, to add fonts and Windows libraries to a Wine prefix;
+  - **input-remapper**, to remap the buttons of a mouse, keyboard or
+    controller. **It brings a background service**: Lucciola turns on
+    `input-remapper.service`, which runs as root from every start of the
+    system, reads the input devices it remaps and applies the presets you
+    marked *Autoload*. The recipe, the *Native Variant* switch and the
+    password prompt say so before you agree. Open *Input Remapper* from the
+    launcher after the restart; to keep the layer without the service,
+    `sudo systemctl disable --now input-remapper.service`. If you add
+    input-remapper yourself, outside the gaming layer, Lucciola turns its
+    service on in the same way.
+
+  Twelve more packages, about 6 MiB more to download. **If you already
+  have the native layer**, nothing changes until you ask: run
+  `ujust lucciola-gaming-native` again, or press *Install* on the Gaming
+  row, and restart. Until then Lucciola System shows Gaming as *Partial*,
+  and updates work as before.
+- Not added, and why: the OBS game-capture hook
+  (`obs-studio-plugin-vkcapture-hook-libs`), because Fedora's package
+  recommends the OBS plugin and with it a second OBS Studio as a system
+  package, beside the Flatpak one Lucciola ships; `openxr-libs`, because
+  SteamVR has its own OpenXR loader and nothing in the layer uses the
+  system's.
+
+### Changed (2026-12-14, game controllers)
+- **The rules for game controllers and VR headsets are two and a half
+  years newer, on every install.** The udev rules that let Steam, RetroArch
+  or a browser open a controller were those of game-devices-udev 0.23, from
+  May 2024. They are now tag 1.1 (October 2026), which adds rules for the
+  8BitDo Ultimate 2, Ultimate 2C, Pro 3 and Arcade Stick, the Xbox Elite 2,
+  the Switch 2 GameCube controller, more of Razer's Raiju pads and the
+  Wolverine, Thrustmaster sticks and throttles, the Bigscreen Beyond and
+  more. With
+  or without a gaming layer, Flatpak Steam included. **This is what the
+  rules say, read in the tag: none of it has been tried on the devices
+  yet**, so tell us if a controller that should now work does not. What
+  else the new rules contain:
+  - a Switch Pro Controller's motion sensor is kept away from the service
+    that rotates the screen;
+  - USB devices made by Valve (a Steam Controller's receiver) are allowed
+    to wake the computer from sleep while plugged in;
+  - no rule leaves a device writable by every program any more: 0.23 did
+    that for one PDP pad.
+
+  Steam's own rules (`steam-devices`) and the others in the image stay as
+  they were, so some devices are named by two sets of rules.
+
+### Fixed (2026-12-14, Lucciola System)
+- **A native gaming layer that misses some packages is shown as what it
+  is.** With Steam installed as a system package but not the whole list,
+  the Gaming row described the Flatpak variant ("4 of 7 apps") and its
+  *Install* offered Steam, Lutris and RetroArch a second time, as
+  Flatpaks. The row now says that the native variant is missing packages,
+  and *Install* opens with *Native Variant* on. *Remove* also takes
+  vkBasalt on machines that layered it under its older name, and only
+  that: a request you layered yourself under another spelling stays (a
+  plain `libFAudio`). A request under one of the list's own names, such
+  as `winetricks` asked for by hand, goes with the layer: rpm-ostree
+  keeps one request per name and does not say who made it.
+- **A gaming layer whose package list cannot be read is no longer shown as
+  installed.** If the image's list of the native variant is missing or
+  empty, the Gaming row now says *Not available* and offers neither
+  *Install* nor *Remove*, and `ujust lucciola-gaming-native` and its
+  removal stop before changing anything. Before, the row said *Installed*
+  and *Remove* took the Flatpak apps while leaving the system packages.
+
+### Fixed (2026-12-14, checks)
+- **The check that an on-demand layer installs now notices a package left
+  out.** Asked for a library by its plain name and by `name.i686`, dnf and
+  rpm-ostree install the 32-bit build alone and report success; the check
+  counted the plain name as installed. It now wants every requested build
+  in the transaction, and compares a 32-bit library with its 64-bit twin
+  also when both come with the layer. The gaming list names both builds
+  (`name.x86_64`, `name.i686`), and a test keeps it that way.
+- **A 32-bit library at another version than its 64-bit twin now stops the
+  image.** The check listed such pairs and passed; rpm-ostree may refuse
+  them when you install or update the gaming layer. The build now fails
+  before publishing, and the six-hourly watch of the published image
+  starts a rebuild, as it does when a layer does not resolve.
+- **A controller-rules update can no longer be merged half done.** A pull
+  request that moves the pinned game-devices-udev tag without its sha256
+  now fails its own checks, instead of stopping the first build after the
+  merge.
+- **The Fedora-kernel image is no longer asked for a component its source
+  does not have.** Which downloads the published SBOM must list is now
+  read from the commit that was built, so the reserve of an older `:stable`
+  builds, and an image that loses a component it should carry still
+  fails.
+
+### Fixed (2026-12-13, Noctalia 5.7.0)
+- **The dock follows your windows again.** Since Umbriel 1.0.0 the dock
+  showed only its pinned apps: no running apps, no dots, no highlight for
+  the focused one. Noctalia 5.6.0 looked for windows by a workspace name
+  Umbriel 1.0.0 no longer uses. Noctalia moves to 5.7.0, which finds them
+  by screen. Also new in 5.7.0: the dock, taskbar and window switcher show
+  the icon an application gives its window; a colour picker widget for the
+  bar (`color_picker`, or `noctalia msg color-pick`); `noctalia msg
+  nightlight-temperature-set <kelvin>` and `nightlight-temperature-clear`;
+  lock-screen widgets come back after a screen reconnects while locked.
+  The screenshot settings `close_on_copy`, `close_on_save` and
+  `copy_on_close` are gone (Copy and Save now close the editor): remove
+  them if you set them yourself.
+- **Umbriel and Noctalia now move together.** A new Noctalia release is
+  proposed for review two days after it comes out, in the same update as
+  Umbriel's, so the two are always built and tested as a pair.
+
 ### Fixed (2026-12-13, native RetroArch)
 - **The cores installed with RetroArch show their names when you had
   already downloaded cores yourself.** If your `~/.config/retroarch/cores`

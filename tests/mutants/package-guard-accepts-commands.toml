@@ -1,0 +1,10 @@
+# The guard accepts on its own only a leftover dependency. One that takes a
+# package with a command, a service or a plugin for one would let toolbox
+# leave the image without a word.
+name = "package-guard-accepts-commands"
+file = ".github/scripts/package-removal-guard.py"
+old = '''    if active:
+        return'''
+new = '''    if active and False:
+        return'''
+must_fail = "bash tests/package-removal-guard.test.sh"

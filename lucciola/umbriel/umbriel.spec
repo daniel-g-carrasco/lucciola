@@ -51,7 +51,6 @@ BuildRequires:  pkgconfig(libdrm)
 BuildRequires:  pkgconfig(libdisplay-info)
 BuildRequires:  pkgconfig(libudev)
 BuildRequires:  pkgconfig(lcms2)
-BuildRequires:  pkgconfig(libsystemd)
 BuildRequires:  pkgconfig(xcb)
 BuildRequires:  pkgconfig(xcb-icccm)
 BuildRequires:  pkgconfig(xcb-ewmh)
@@ -75,15 +74,16 @@ with ICC profiles, and fluid animations. It pairs with the Noctalia shell.
 
 %build
 # lcms2 on: ICC characterization of the panel (color_profile); tests off: the
-# harness needs a GPU and a session.
-%meson -Dtests=disabled -Dlcms2=enabled -Djemalloc=enabled -Dlocaled=enabled
+# harness needs a GPU and a session. init=systemd: Fedora starts the session
+# with systemd (umbriel.service), so neither the dinit user services nor
+# start-umbriel's dinit path are built. libsystemd (the keymap from
+# systemd-localed) is opened at run time since 1.1.0, which dropped the
+# localed option.
+%meson -Dtests=disabled -Dlcms2=enabled -Djemalloc=enabled -Dinit=systemd
 %meson_build
 
 %install
 %meson_install
-# dinit user services (Umbriel ships them since 2026-11): Fedora starts the
-# session with systemd (umbriel.service), so they are left out.
-rm -rf %{buildroot}%{_prefix}/lib/dinit.d
 
 %files
 %license LICENSE
@@ -97,6 +97,11 @@ rm -rf %{buildroot}%{_prefix}/lib/dinit.d
 %{_userunitdir}/umbriel-shutdown.target
 
 %changelog
+* Tue Dec 15 2026 Daniel Grasso Carrasco <code@danielgrasso.com> - %{umbriel_version}-1
+- Upstream release 1.1.0 (tag v1.1.0, commit 612abd9), built from the tag.
+  0001 and 0002 apply unchanged. Built with init=systemd; the localed
+  option is gone upstream (libsystemd is loaded at run time).
+
 * Sat Dec 12 2026 Daniel Grasso Carrasco <code@danielgrasso.com> - %{umbriel_version}-1
 - Upstream release 1.0.0 (tag v1.0.0, commit 7bf60c5), built from the tag.
   0001 and 0002 rebased.

@@ -13,7 +13,7 @@ profile:
 base:
   family: fedora-atomic-desktop
   variant: margine
-  derives_from: silverblue-main   # Universal Blue main; bluefin-dx until 2026-10-11 (ADR 0010)
+  derives_from: fedora-silverblue   # Fedora's own; Universal Blue's silverblue-main until 2026-12-26, bluefin-dx until 2026-10-11 (ADR 0010)
   fedora_release: 44
   desktop: gnome
   # Lucciola (2026-10): the login screen is greetd running Noctalia Greeter
@@ -237,15 +237,15 @@ kernel:
 host_packages:
   baseline_note: >
     Reference list of what the Margine baseline expects to find on disk.
-    On the shipping path the base (Universal Blue's silverblue-main since
-    2026-10-11, Bluefin DX before) provides part of `baseline` and
+    On the shipping path the base (Fedora's Silverblue since 2026-12-26)
+    provides part of `baseline` and
     build_files/15-devstack installs the rest when the base lacks it.
     This section is the contract `validate-declared-state` checks the
     image against.
 
     The legacy `scripts/apply-host-layer` (Silverblue phase-0 lab path)
     uses this same list to layer the packages on stock Silverblue.
-  baseline_provided_by: silverblue-main-and-15-devstack
+  baseline_provided_by: fedora-silverblue-and-15-devstack
   baseline:
     # ---------------------------------------------------------------------
     # creator_tier: shared userland tools that benefit BOTH creator

@@ -1,0 +1,7 @@
+# A pin that changed is compared with the archive at the tag's address:
+# without it any 64 hex digits beside a new tag pass the pull request.
+name = "game-devices-pin-archive-not-compared"
+file = ".github/scripts/game-devices-pin.sh"
+old = '''if ! game_devices_udev_fetch "$version" "$sha" "$T/archive"; then'''
+new = '''if false; then'''
+must_fail = "bash tests/game-devices-udev.test.sh"

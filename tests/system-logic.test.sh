@@ -163,6 +163,9 @@ check "the ujust scheduler recipe goes through the dispatcher" bash -c "grep -q 
 python3 -I -m py_compile "$GUI" > "$T/out" 2>&1 && RC=0 || RC=$?
 check "system-gui compiles (rc $RC)" [ "$RC" = 0 ]
 check "system-gui uses the toolkit-free module" grep -q "/usr/share/lucciola/system" "$GUI"
+check "system-gui takes the Gaming variant and the buttons' states from the module, with no copy of its own" \
+  bash -c "! grep -qE 'get\(\"gaming-native\", \{\}\)|in \(\"(absent|installed)\"' '$GUI' && [ \"\$(grep -c 'ls.gaming_state(' '$GUI')\" = 1 ] &&
+           grep -q 'ls.FEATURE_INSTALL_STATES' '$GUI' && grep -q 'ls.FEATURE_REMOVE_STATES' '$GUI'"
 check "system-gui runs privileged actions through the helper only" bash -c "! grep -E 'pkexec\", *\"/usr/(bin|libexec/margine)' '$GUI' && grep -q 'pkexec' '$GUI'"
 check "no long dash in the window's strings" bash -c "! grep -q \$'\\u2014' '$GUI' && ! grep -q '\\\\u2014' '$GUI'"
 check "no terminal command in the window's strings" bash -c "! grep -E '\"[^\"]*(ujust |rpm-ostree |flatpak |systemctl |scxctl )[^\"]*\"' '$GUI' | grep -vE '^\s*#|\[\"|subprocess|argv|run\(' | grep -q ."
@@ -196,6 +199,15 @@ bad = [f"{key}: {act(key) if key in k else 'unbound'}" for key, a in want.items(
 sys.exit("; ".join(bad) if bad else 0)
 PY
 check "the validator (set -u) reads XDG_CURRENT_DESKTOP only with a default: the smoke boot runs it without one" bash -c "! grep -nE '\\\$\\{XDG_CURRENT_DESKTOP(,,|\\})' '$ROOT/build_files/40-spec-scripts/scripts/validate-margine-system'"
+check "umbriel: Files comes forward when it asks (a browser's Show in folder on an open window), and no rule opens the focus to every application" python3 - "$UMB" <<'PY'
+import re, sys, tomllib
+c = tomllib.load(open(sys.argv[1], "rb"))
+hit = lambda app: [r for r in c["window_rule"] if r.get("focus_on_activate") and re.search(r["match"].get("app_id", ""), app)]
+if not hit("org.gnome.Nautilus"):
+    sys.exit("no rule lets Files come forward")
+if hit("org.gnome.NautilusPreviewer") or hit("an.unknown.App") or c.get("general", {}).get("focus_on_activate"):
+    sys.exit("the focus is open to more than Files")
+PY
 check "umbriel: no path of a personal folder in the shipped configuration" bash -c "! grep -qE '/var/home|/home/|lucciola-personal' '$UMB'"
 check "session-start no longer seeds named workspaces" bash -c "! grep -qE '^workspace \"[12]\"' '$ROOT/lucciola/system_files/usr/libexec/lucciola/session-start'"
 check "the Desktop folder is not the home (Flatpak would share the whole home)" grep -q 'DESKTOP: "\$HOME/scratch/desktop"' "$ROOT/build_files/40-spec-scripts/declarations/margine-atomic.yaml"
@@ -235,5 +247,10 @@ check "the window runs the user-level recipes through ujust by path, never a she
 check "the scheduler page never asks scxctl for the status" bash -c "! grep -E '\"scxctl\", *\"get\"' '$GUI' | grep -q ."
 check "the old scheduler picker is gone, its launcher opens the page" \
   bash -c "[ ! -e '$SF/usr/libexec/margine/scheduler-picker' ] && grep -q 'system-gui --page hardware' '$SF/usr/share/applications/margine-scheduler.desktop'"
+
+check "the short power key suspends and honours inhibitors" \
+  grep -qx 'HandlePowerKey=suspend' "$SF/usr/lib/systemd/logind.conf.d/30-lucciola-power-key.conf"
+check "udev can resolve plugdev without adding users" \
+  grep -qx 'g plugdev -' "$SF/usr/lib/sysusers.d/lucciola-udev.conf"
 
 [ "$fails" = 0 ] && echo "system: all checks passed" || { echo "system: $fails failed"; exit 1; }

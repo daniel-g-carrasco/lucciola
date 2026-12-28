@@ -4,8 +4,8 @@ enable fedora-third-party-refresh.service
 # https://fedoraproject.org/wiki/Changes/AutomaticBootloaderUpdatesBootc
 enable bootloader-update.service
 
-# See: https://gitlab.com/fedora/ostree/sig/-/work_items/103
+# See: https://forge.fedoraproject.org/atomic-desktops/tracker/issues/103
 enable fedora-atomic-desktop-appstream-cache-refresh.service
 
-# See: https://gitlab.com/fedora/ostree/sig/-/work_items/62
+# See: https://forge.fedoraproject.org/atomic-desktops/tracker/issues/62
 enable fedora-atomic-desktop-mandb-update.service

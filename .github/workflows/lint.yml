@@ -158,6 +158,7 @@ jobs:
         run: |
           sudo apt-get install -y -qq --no-install-recommends libxml2-utils >/dev/null 2>&1 || true
           bash tests/system-logic.test.sh
+          bash tests/maintenance.test.sh
       - name: Which calibration curves a screen gets
         # color-calibration's choice of profile, by model and, on compositors
         # that send none, by the screen's description; and the curves Umbriel
@@ -253,6 +254,64 @@ jobs:
         # resolve stops at once; only x86_64 and noarch replacements are
         # aligned, never the i686 chain. See tests/gaming-align.test.sh.
         run: bash tests/gaming-align.test.sh
+      - name: Fedora's unsigned image is what its signed packages make
+        # .github/scripts/verify-fedora-image.py on a small tree: a changed or
+        # added program, a setuid bit, a password, a second root, a unit or a
+        # link in no package, a header with another signature or with none are
+        # each refused and named. The signatures also with the real rpm, the
+        # one the build uses. See tests/verify-fedora-image.test.py.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends python3-rpm >/dev/null
+          RPM_REQUIRED=1 /usr/bin/python3 tests/verify-fedora-image.test.py
+      - name: Full codecs on a base with Fedora's own media libraries
+        # build_files/custom-kernel/full-codecs.sh on a fake dnf and rpm: a
+        # base that has the codecs is left alone; on Fedora's own image
+        # negativo17 goes ahead of Fedora first, and the build stops when the
+        # replacement takes more than Fedora's reduced builds. See
+        # tests/full-codecs.test.sh.
+        run: bash tests/full-codecs.test.sh
+      - name: The native gaming list, and the helper that layers it
+        # gaming-native-packages.txt: a library in two builds is name.x86_64
+        # and name.i686, never a plain name beside name.i686 (dnf and
+        # rpm-ostree then install the i686 build alone, 2026-12-14).
+        # /usr/libexec/lucciola/feature on a fake rpm and rpm-ostree: a
+        # machine layered before the list grew is partial, not the Flatpak
+        # variant; remove takes the list and the one older spelling the
+        # helper declares, nothing else of the person's; a list that is
+        # missing or empty is "unavailable", and neither installs nor
+        # removes; input-remapper's service is in the preset and declared
+        # where a person agrees to it. Install and remove run as root
+        # (sudo on the runner): here a skip is a failure.
+        # See tests/gaming-layer.test.sh.
+        env:
+          GAMING_LAYER_ROOT_REQUIRED: "1"
+        run: bash tests/gaming-layer.test.sh
+      - name: The update takes rpm-ostree on a layered machine
+        # /usr/libexec/margine/system-update on a fake rpm-ostree and bootc:
+        # layered packages take rpm-ostree upgrade (bootc refuses them),
+        # also when rpm-ostree writes more than a pipe holds after the line
+        # that decides (until 2026-12-16 a pipe into grep -q under pipefail,
+        # which SIGPIPE can fail). Runs as root (sudo on the runner): here a
+        # skip is a failure. See tests/system-update.test.sh.
+        env:
+          SYSTEM_UPDATE_ROOT_REQUIRED: "1"
+        run: bash tests/system-update.test.sh
+      - name: The resolve check reads dnf's table (requests left out, i686 twins)
+        # .github/scripts/layer-plan.sh on tables written in the test: a
+        # request the transaction leaves out is named, name.arch included;
+        # an i686 build off its x86_64 twin is named, the twin being the
+        # image's or the layer's own, and the verdict is FAIL with exit 1
+        # for either. See tests/layer-resolve.test.sh.
+        run: bash tests/layer-resolve.test.sh
+      - name: Controller udev rules from the pinned tag, one copy
+        # build_files/65-game-devices on a fake curl and udevadm: only the
+        # archive with the pinned sha256 is unpacked, the older copy of
+        # ublue-os-udev-rules goes, a leftover copy (any priority, /etc
+        # too) or rules udevadm refuses stop the build. And the pull
+        # request check of the pin: a new tag with the old sha256 fails.
+        # See tests/game-devices-udev.test.sh.
+        run: bash tests/game-devices-udev.test.sh
       - name: Layer watch starts a build, at most twice per image
         # .github/scripts/layer-watch.sh (base-watch.yml) on a fake podman,
         # gh and layer-resolve: the majority of up to three looks decides a
@@ -262,6 +321,19 @@ jobs:
         # a failed pull or GitHub not answering start nothing. See
         # tests/layer-watch.test.sh.
         run: bash tests/layer-watch.test.sh
+      - name: Base watch ticks hourly and watches when one is due
+        # .github/scripts/watch-due.sh, the gate of base-watch.yml, on a fake
+        # gh: a manual run is due; a tick is due when no other run of the
+        # last 330 minutes has a watch that succeeded, and when GitHub cannot
+        # be read. See tests/watch-due.test.sh.
+        run: bash tests/watch-due.test.sh
+      - name: One issue per condition, opened and closed by the pipeline
+        # .github/scripts/tracking-issue.sh and blocked-run.sh on a fake gh:
+        # an unchanged report writes no comment, someone else's issue with
+        # the same title is never touched, a build blocked twice in a row
+        # opens one issue and the first that passes closes it. See
+        # tests/tracking-issue.test.sh.
+        run: bash tests/tracking-issue.test.sh
 
       - name: Stale LD_PRELOAD guard
         # The user environment generator drops LD_PRELOAD entries whose
@@ -302,6 +374,13 @@ jobs:
         run: |
           python3 -c 'import yaml' 2>/dev/null || pip install --quiet pyyaml
           bash tests/resolve-base.test.sh
+
+      - name: A base that stopped moving is reported
+        # Its own age and that of the Fedora image under it. See
+        # tests/base-age.test.sh.
+        run: |
+          python3 -c 'import yaml' 2>/dev/null || pip install --quiet pyyaml
+          bash tests/base-age.test.sh
 
       - name: Margine's ISO tooling stays archived
         # live-env/, tools/iso-builder and tools/bench built and tested
@@ -389,10 +468,15 @@ jobs:
           bash tests/scan-what-ships.test.sh
 
       - name: Components installed outside RPM reach the SBOM
-        # scrcpy and the other downloads the build unpacks are recorded in
-        # the image and merged into the published SBOM, checked against the
-        # files (review N9). See tests/sbom-components.test.sh.
-        run: bash tests/sbom-components.test.sh
+        # scrcpy, game-devices-udev and the other downloads the build
+        # unpacks are recorded in the image and merged into the published
+        # SBOM, checked against the files (review N9). Which ones must be
+        # there is the built commit's list, and the step of each workflow
+        # that reads it is run on a tree from before and after the list.
+        # See tests/sbom-components.test.sh.
+        run: |
+          python3 -c 'import yaml' 2>/dev/null || pip install --quiet pyyaml
+          bash tests/sbom-components.test.sh
 
       - name: Flatpak repair gate (flatpak-preinstall.service)
         # Relabel and repair run on a first boot, after a failed run or on a
@@ -517,6 +601,18 @@ jobs:
           fi
           echo "scrcpy v${ver}: SCRCPY_SHA256 matches upstream's signed SHA256SUMS.txt"
 
+      - name: The game-devices-udev pin is a tag with its own sha256
+        # Renovate proposes a new tag by changing the version line alone,
+        # and no pull request builds the image: such a pull request had
+        # every check green, and the first build of main after the merge
+        # stopped at the sha256 (review of 2026-12-14). A new tag with the
+        # old sha256 fails here; a pin that did change is compared with the
+        # archive at the tag's address, downloaded and never unpacked.
+        # See .github/scripts/game-devices-pin.sh, tests/game-devices-udev.test.sh.
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: bash .github/scripts/game-devices-pin.sh "$BASE"
+
       - name: Build inputs changed without the vm-test label?
         env:
           GH_TOKEN: ${{ github.token }}
@@ -542,6 +638,13 @@ jobs:
         # Killed, survived and broken verdicts on a throwaway repository, and
         # the system PATH first. See tests/mutation-check.test.sh.
         run: bash tests/mutation-check.test.sh
+
+      - name: The mutation workflow runs for every file a mutant breaks
+        # mutation.yml starts on pull requests by path: a guard outside its
+        # filter can be broken in a pull request that runs no mutant (the
+        # game-devices step, the gaming list and the layers' preset until
+        # 2026-12-14). See tests/mutation-filter.test.sh.
+        run: bash tests/mutation-filter.test.sh
 
       - name: Every mutant still applies
         # A guard that moved leaves its mutant without an anchor: caught here,
@@ -573,7 +676,9 @@ jobs:
         # nothing else (the 2026-11 run counted from the day of the base
         # switch, named in a cell); a full page of commits reads "100+"; the
         # base is on the list. See tests/check-upstreams.test.sh.
-        run: bash tests/check-upstreams.test.sh
+        run: |
+          bash tests/check-upstreams.test.sh
+          python3 tests/review-patches.test.py
 
       - name: The security probe's gating verdicts
         # The in-image validator is gating in the smoke boot (register item
@@ -625,10 +730,19 @@ jobs:
         run: python3 .github/scripts/check-strict-mode.py
 
       - name: The package-removal guard (fixtures and wiring)
-        # An unexpected removal fails a main build, an expected one is dated
-        # and expires, additions are reported; build.yml runs it on the built
+        # An unexpected removal, or a package from a different vendor, fails a
+        # main build, an expected one is dated and expires, additions are
+        # reported; build.yml and the kernel reserve run it on the built
         # image before chunking. See tests/package-removal-guard.test.sh.
         run: bash tests/package-removal-guard.test.sh
+
+      - name: Images are pulled with three attempts
+        # .github/scripts/pull-image.sh and build-qcow2.sh on a fake podman; no
+        # workflow or script pulls by itself. See tests/pull-image.test.sh.
+        run: bash tests/pull-image.test.sh
+
+      - name: KVM CPU and kernel panic handling for smoke and upgrade tests
+        run: bash tests/qemu-cpu.test.sh
 
       - name: The weekly upgrade matrix
         # The cells upgrade-matrix.py prints (dispatch inputs, the weekly

@@ -1,0 +1,7 @@
+# A library our own scripts name (openh264) is not a leftover, whoever
+# required it: a guard that does not look at the sources accepts it.
+name = "package-guard-ignores-sources"
+file = ".github/scripts/package-removal-guard.py"
+old = '''            return f"our sources name {word}"'''
+new = '''            continue'''
+must_fail = "bash tests/package-removal-guard.test.sh"

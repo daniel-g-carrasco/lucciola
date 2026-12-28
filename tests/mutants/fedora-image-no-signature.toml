@@ -1,0 +1,7 @@
+# rpm refuses a wrong signature and lets a missing one pass: a package added to
+# the image's database without one would vouch for its own files.
+name = "fedora-image-no-signature"
+file = ".github/scripts/verify-fedora-image.py"
+old = '''        if not stored[rpm.RPMTAG_RSAHEADER] or h[rpm.RPMTAG_RSAHEADER]:'''
+new = '''        if False:'''
+must_fail = "python3 tests/verify-fedora-image.test.py"

@@ -71,6 +71,10 @@ and a global shortcuts editor.
 %{_userunitdir}/xdg-desktop-portal-umbriel.service
 
 %changelog
+* Tue Dec 15 2026 Daniel Grasso Carrasco <code@danielgrasso.com> - %{portal_version}-1
+- Upstream release 1.1.0 (tag v1.1.0, commit dc36ea1), built from the tag;
+  it shares a region of an output in a screencast.
+
 * Sat Dec 12 2026 Daniel Grasso Carrasco <code@danielgrasso.com> - %{portal_version}-1
 - Upstream release 1.0.0 (tag v1.0.0, commit 605ae52), built from the tag;
   it adds the global shortcuts editor.

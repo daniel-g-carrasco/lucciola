@@ -30,7 +30,7 @@ With the key on:
   unplugged output; its messages show on every output.
 With the key off nothing changes.
 
-Applied by lucciola/greeter/noctalia-greeter.spec to the v1.7.1 tag,
+Applied by lucciola/greeter/noctalia-greeter.spec to the v1.7.3 tag,
 after 0001. Could be proposed upstream (noctalia-dev/noctalia-greeter):
 the key, its parsing and writing, the docs and the example are in the
 patch.

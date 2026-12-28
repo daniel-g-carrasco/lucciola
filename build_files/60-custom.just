@@ -179,8 +179,21 @@ lucciola-gaming-native:
                               libretro, about 130 MB, and shows it the
                               image's cores: ujust lucciola-retroarch-data)
         - gamescope          (HDR / per-game compositor / scaling)
-        - vkBasalt           (post-processing Vulkan layer)
+        - vkBasalt           (post-processing Vulkan layer, for 64-bit and
+                              32-bit games)
         - mangohud, goverlay (FPS / GPU / CPU overlay and its settings)
+        - libFAudio          (XAudio2 for games under Wine, 64 and 32 bit)
+        - winetricks         (adds fonts and Windows libraries to a Wine
+                              prefix)
+        - input-remapper     (remaps the buttons of a mouse, keyboard or
+                              controller. It brings a system service,
+                              input-remapper.service, which Lucciola turns
+                              on: it runs as root from every boot, reads
+                              the input devices it remaps and applies the
+                              presets you marked "autoload". To keep the
+                              layer without the service, after the
+                              restart: sudo systemctl disable --now
+                              input-remapper.service)
       Flatpaks (for launchers without an official RPM):
         - com.heroicgameslauncher.hgl   (Epic + GOG)
         - com.usebottles.bottles        (Wine prefix manager)
@@ -201,6 +214,8 @@ lucciola-gaming-native:
     proprietary + Mesa-git side-by-side.
     To roll this back: ujust lucciola-gaming-native-remove
     To switch from the Flatpak variant first: ujust lucciola-gaming-remove
+    Already have this variant? The list above grew on 2026-12-14: running
+    this again adds what your machine does not have.
     The package set lives in /usr/share/margine/gaming-native-packages.txt,
     shared with the smoke-boot dry-run check.
     EOF
@@ -220,16 +235,22 @@ lucciola-gaming-native:
 lucciola-gaming-native-remove:
     #!/usr/bin/bash
     set -euo pipefail
+    # The names come from the list itself, through the helper that removes
+    # them: a copy written here would have to follow every change of the list.
+    pkgs="$(/usr/libexec/lucciola/feature gaming-native packages | tr '\n' ' ')"
     echo "This will:"
-    echo "  - rpm-ostree uninstall steam, lutris, RetroArch, gamescope, vkBasalt,"
-    echo "    mangohud, goverlay (the ones that are layered) and the 32-bit"
-    echo "    libraries steam brought"
+    echo "  - rpm-ostree uninstall the packages of"
+    echo "    /usr/share/margine/gaming-native-packages.txt that are layered,"
+    echo "    with the 32-bit libraries steam brought and input-remapper's"
+    echo "    service:"
+    echo "$pkgs" | fold -s -w 68 | sed 's/^/      /'
     echo "  - flatpak uninstall Heroic, Bottles, Protontricks, ProtonPlus"
     echo
     echo "  NOT touched (part of the image, not of the layer):"
     echo "    steam-devices, gamemode, tuned, tuned-ppd, scx-scheds."
     echo "  NOT touched (yours): ~/.config/retroarch, with the data Lucciola"
-    echo "    downloaded for RetroArch."
+    echo "    downloaded for RetroArch; ~/.config/input-remapper-2, with your"
+    echo "    presets."
     echo
     read -rp "Continue? [y/N] " ans
     case "$ans" in [yY]|[yY][eE][sS]) ;; *) echo "Aborted."; exit 0 ;; esac
@@ -1518,10 +1539,8 @@ lucciola-devmode ACTION="install":
 # Install/reinstall Koofr Desktop (native, rootless, autostart hidden).
 # Spola (ujust install-spola) replaced it; this stays for whoever still
 # needs the vendor client, and for `ujust install-koofr remove` after a
-# migration. Its tray icon may not work: Koofr re-announces the icon every
-# second, Noctalia rebuilds the tray each time and hover and clicks stop
-# working (noctalia-dev/noctalia#4537), and since 2026-10-18 the image
-# carries neither the shim that worked around it nor libappindicator-gtk3.
+# migration. Noctalia fixed tray clicks during icon updates in
+# 7756d21 (noctalia-dev/noctalia#4537). The old shim is gone.
 # `ujust install-koofr launchers` only rewrites the menu and autostart
 # entries of an existing install (e.g. to drop the old tray shim).
 [group('Apps')]
@@ -1686,9 +1705,8 @@ lucciola-sunshine:
     Sunshine is the host side of Moonlight game streaming. This sets it up
     the atomic-friendly way (no rpm-ostree layering):
       1. installs the Flatpak  dev.lizardbyte.app.Sunshine  (Flathub)
-      2. enables uinput + a udev rule, so Sunshine can create the virtual
-         gamepad/keyboard/mouse for the remote client
-      3. grants the Flatpak device access + runs its bundled setup helper
+      2. loads UHID for gamepads and uses the existing input rules
+      3. links the optional user service from the Flatpak
       4. opens the Sunshine firewall ports (47984-48010, TCP + UDP) on
          trusted networks (ujust lucciola-network trust); on a public
          network nothing reaches this PC
@@ -1704,15 +1722,12 @@ lucciola-sunshine:
     case "$ans" in [yY]|[yY][eE][sS]) ;; *) echo "Aborted."; exit 0 ;; esac
     echo; echo "== Flatpak, virtual input and firewall (system part) =="
     sudo /usr/libexec/lucciola/admin sunshine-on
-    echo; echo "== Granting Flatpak device access + running its setup helper =="
-    flatpak override --user --device=all dev.lizardbyte.app.Sunshine || true
-    # The Flatpak ships a helper that wires udev + a user service; best-effort.
-    flatpak run --command=additional-install.sh dev.lizardbyte.app.Sunshine || true
+    /usr/libexec/lucciola/feature sunshine setup-user
     echo
     cat <<'EOF'
     == Done ==
     Next steps:
-      1. Log out and back in once (so the uinput udev access applies).
+      1. Check that the network is trusted.
       2. Launch Sunshine from the launcher.
       3. Open the web UI at  https://localhost:47990  to set a username and
          password and pair your Moonlight client.
@@ -1720,13 +1735,13 @@ lucciola-sunshine:
     Roll back with:  ujust lucciola-sunshine-remove
     EOF
 
-# Undo lucciola-sunshine (Flatpak + uinput rule + firewall ports).
+# Undo lucciola-sunshine (Flatpak + gamepad module setting + firewall ports).
 [group('Gaming')]
 lucciola-sunshine-remove:
     #!/usr/bin/bash
     set -euo pipefail
     echo "Removing Sunshine..."
-    flatpak run --command=additional-uninstall.sh dev.lizardbyte.app.Sunshine || true
+    /usr/libexec/lucciola/feature sunshine remove-user
     sudo /usr/libexec/lucciola/admin sunshine-off
     echo "Done. (uinput stays enabled, which is harmless.)"
 

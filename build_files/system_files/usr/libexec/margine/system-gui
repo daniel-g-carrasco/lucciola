@@ -87,7 +87,6 @@ HOME_RESTORE = "/usr/bin/lucciola-restore-stock-home"
 UJUST = "/usr/bin/ujust"
 LOCAL_MODELS = "/usr/libexec/lucciola/local-models"
 SPOLA_APP = "io.github.daniel_g_carrasco.spola"
-SUNSHINE_APP = "dev.lizardbyte.app.Sunshine"
 ZEN_APP = "app.zen_browser.zen"
 DARKTABLE_APP = "org.darktable.Darktable"
 BLENDER_APP = "org.blender.Blender"
@@ -150,7 +149,9 @@ FEATURE_SPECS = (
      "explain": "Steam, Lutris, Heroic, Bottles, Protontricks, ProtonPlus and RetroArch come from Flathub and work at once. "
                 "gamescope, MangoHud, vkBasalt and GOverlay are added to the system and work after a restart. A few GB of downloads.",
      "native": "Steam, Lutris and RetroArch as system packages instead of apps: anti-cheat games, VR, Steam Link and controllers "
-               "work without sandbox limits; system updates take a minute longer, and Steam brings about 200 32-bit packages.",
+               "work without sandbox limits; system updates take a minute longer, and Steam brings about 200 32-bit packages. "
+               "It also adds Input Remapper, whose service runs as root from every start of the system and reads "
+               "the keyboards, mice and controllers it remaps.",
      "working": "Installing the gaming apps from Flathub and adding the host helpers to the system. This takes a while.",
      "done": "Gaming is installed: restart to finish the host helpers",
      "remove": "The gaming apps and the host helpers are removed. Games, saves and settings in your home folder stay."},
@@ -159,8 +160,8 @@ FEATURE_SPECS = (
                 "the system lets it create virtual input devices and opens its ports, 47984 to 48010, on trusted networks. "
                 "A first cut, not validated end to end.",
      "working": "Installing Sunshine and preparing virtual input and the firewall.",
-     "done": "Sunshine is set up: log out and back in once, then pair your Moonlight client from its web page",
-     "remove": "Sunshine, its input rule and its firewall ports are removed."},
+     "done": "Sunshine installed. Preparing the optional user service.",
+     "remove": "Remove Sunshine and its dedicated startup and firewall settings. Shared device rules stay."},
     {"key": "devmode", "group": "Developer", "title": "Developer Layer", "icon": "utilities-terminal-symbolic", "restart": True,
      "explain": "VS Code from Microsoft's repository, a C and C++ compiler and flatpak-builder as system packages, working after a restart; "
                 "Homebrew in /home/linuxbrew, owned by you and ready at once, its packages upgraded weekly. "
@@ -2637,7 +2638,7 @@ class SystemWindow(Adw.ApplicationWindow):
         )
         page.add(disk_group)
         self._tpm_row = info_row(disk_group, "Disk Unlock at Startup", "drive-harddisk-symbolic")
-        self._tpm_enable_button = button_row(disk_group, "Let the TPM Unlock the Disk…", "drive-harddisk-symbolic", self._on_tpm_enable, "suggested-action")
+        self._tpm_enable_button = button_row(disk_group, ls.tpm_enable_title("off"), "drive-harddisk-symbolic", self._on_tpm_enable)
         self._tpm_pin_button = button_row(disk_group, "Ask a PIN at Startup…", "dialog-password-symbolic", self._on_tpm_pin)
         self._tpm_no_pin_button = button_row(disk_group, "Stop Asking the PIN at Startup…", "dialog-password-symbolic", self._on_tpm_no_pin)
         self._tpm_disable_button = button_row(disk_group, "Ask the Passphrase at Startup Again…", "drive-harddisk-symbolic", self._on_tpm_disable, "destructive-action")
@@ -2785,10 +2786,21 @@ class SystemWindow(Adw.ApplicationWindow):
             state, text = ls.tpm_summary(tpm)
         self._tpm_state = state
         self._tpm_row.set_subtitle(text)
-        can_enable = state in ("off", "half") and sb["secure_boot"] and sb["key"] == "enrolled"
-        self._tpm_enable_button.set_visible(state in ("off", "half", "unknown"))
-        self._tpm_enable_button.set_sensitive(bool(can_enable) and self._may("tpm-unlock-enable"))
-        if state in ("off", "half") and not can_enable:
+        ready = bool(sb["secure_boot"]) and sb["key"] == "enrolled"
+        # A key already enrolled needs nothing more: it was enrolled with
+        # Secure Boot as it was then.
+        can_enable = state == "on" or (state in ("off", "half") and ready)
+        title = ls.tpm_enable_title(state)
+        self._tpm_enable_button.set_title(title)
+        self._tpm_enable_button.set_visible(bool(title))
+        self._tpm_enable_button.set_sensitive(can_enable and self._may("tpm-unlock-enable"))
+        # The step to take when the TPM does not unlock the disk yet; once it
+        # does, a remedy to find when needed.
+        if state == "on":
+            self._tpm_enable_button.remove_css_class("suggested-action")
+        else:
+            self._tpm_enable_button.add_css_class("suggested-action")
+        if state in ("off", "half") and not ready:
             self._tpm_row.set_subtitle(text + ". Secure Boot on and the key registered come first")
         # The PIN is an option on top of a working unlock: offered once the
         # TPM unlocks the disk, taken away from the same place.
@@ -2884,9 +2896,10 @@ class SystemWindow(Adw.ApplicationWindow):
         passphrase = Adw.PasswordEntryRow(title="Current disk passphrase")
         pin = Adw.PasswordEntryRow(title=f"New PIN (at least {ls.TPM_PIN_MIN} characters)")
         again = Adw.PasswordEntryRow(title="The PIN again")
-        group = Adw.PreferencesGroup(
-            description="Digits and plain letters are safest: the startup screen may use another keyboard layout.",
-        )
+        hint = "Digits and plain letters are safest: the startup screen may use another keyboard layout."
+        if (getattr(self, "_tpm", None) or {}).get("pin"):
+            hint = "The startup already asks a PIN: type it again, or choose a new one. " + hint
+        group = Adw.PreferencesGroup(description=hint)
         for row in (passphrase, pin, again):
             group.add(row)
         dialog = self._confirm(
@@ -3545,15 +3558,13 @@ class SystemWindow(Adw.ApplicationWindow):
         for spec in FEATURE_SPECS:
             key = spec["key"]
             row = self._feature_rows[key]
-            st = statuses.get(key, unknown)
-            if key == "gaming":
-                st = ls.gaming_state(st, statuses.get("gaming-native", unknown))
+            st = self._gaming() if key == "gaming" else statuses.get(key, unknown)
             self._set_loading(row, False)
             label = ls.FEATURE_STATE_LABELS[st["state"]]
             detail = st.get("detail") or (ls.last_line(error) if error else "")
             row.set_subtitle(f"{label}. {detail}" if detail else label)
-            row._install.set_visible(st["state"] in ("absent", "partial", "unknown"))
-            row._remove.set_visible(st["state"] in ("installed", "pending", "partial"))
+            row._install.set_visible(st["state"] in ls.FEATURE_INSTALL_STATES)
+            row._remove.set_visible(st["state"] in ls.FEATURE_REMOVE_STATES)
             row._install.set_sensitive(self._may(f"{key}-on"))
             row._remove.set_sensitive(self._may(f"{key}-off"))
             if st["state"] == "pending":
@@ -3563,14 +3574,23 @@ class SystemWindow(Adw.ApplicationWindow):
     def _spec(self, key):
         return next(s for s in FEATURE_SPECS if s["key"] == key)
 
+    def _gaming(self):
+        # The Gaming row's state and variant, from the two variants' states:
+        # lucciola_system.gaming_state decides, for the row and for the verbs.
+        unknown = {"state": "unknown", "detail": ""}
+        return ls.gaming_state(self._features.get("gaming", unknown), self._features.get("gaming-native", unknown))
+
     def _on_feature_install(self, _button, key):
         spec = self._spec(key)
         option = None
         extra = None
         if key == "gaming":
             option = Adw.SwitchRow(title="Native Variant", subtitle=spec["native"])
+            # A native machine missing some of its packages: the switch is on.
+            option.set_active(self._gaming()["native_incomplete"])
         if option is not None:
-            option.set_subtitle_lines(4)
+            # No line limit: the text says what runs as root, and must not be cut.
+            option.set_subtitle_lines(0)
             extra = Adw.PreferencesGroup()
             extra.add(option)
         body = spec["explain"]
@@ -3598,12 +3618,10 @@ class SystemWindow(Adw.ApplicationWindow):
                                 done="Homebrew installed: it works in new terminals")
 
     def _sunshine_user_setup(self, code):
-        # The Flatpak override and Sunshine's own helper act on the user's session.
         if code == 0:
-            run(["flatpak", "override", "--user", "--device=all", SUNSHINE_APP])
-            self._run_operation(["flatpak", "run", "--command=additional-install.sh", SUNSHINE_APP],
-                                title="Finishing Sunshine's Setup", working="Running Sunshine's own setup helper.",
-                                done="Sunshine is ready: log out and back in once, then open it and pair your Moonlight client")
+            self._run_operation([FEATURE, "sunshine", "setup-user"],
+                                title="Finishing Sunshine's Setup", working="Setting up the optional user service.",
+                                done="Sunshine is ready for pairing on a trusted network")
 
     def _on_feature_remove(self, _button, key):
         spec = self._spec(key)
@@ -3617,7 +3635,7 @@ class SystemWindow(Adw.ApplicationWindow):
 
         def privileged(_code=0):
             verb = f"{key}-off"
-            if key == "gaming" and self._features.get("gaming-native", {}).get("state") in ("installed", "pending", "partial"):
+            if key == "gaming" and self._gaming()["variant"] == "native":
                 verb = "gaming-native-off"
             then = None
             if option is not None and option.get_active():
@@ -3627,9 +3645,8 @@ class SystemWindow(Adw.ApplicationWindow):
 
         def go():
             if key == "sunshine":
-                # Sunshine's own helper first, as the user; the system part follows either way.
-                self._run_operation(["flatpak", "run", "--command=additional-uninstall.sh", SUNSHINE_APP],
-                                    title="Undoing Sunshine's Setup", working="Running Sunshine's own uninstall helper.",
+                self._run_operation([FEATURE, "sunshine", "remove-user"],
+                                    title="Undoing Sunshine's Setup", working="Removing the managed user service.",
                                     done="Sunshine's session setup undone", then=privileged)
             else:
                 privileged()

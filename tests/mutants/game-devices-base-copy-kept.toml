@@ -1,0 +1,7 @@
+# The copy in ublue-os-udev-rules (tag 0.23) is removed before the
+# pinned one goes in: kept, the image has two answers for every controller.
+name = "game-devices-base-copy-kept"
+file = "build_files/65-game-devices/game-devices-udev.sh"
+old = '''      rm -f "$rules/${f##*/}"'''
+new = '''      :'''
+must_fail = "bash tests/game-devices-udev.test.sh"

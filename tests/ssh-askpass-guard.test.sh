@@ -27,7 +27,7 @@ sed "s|/usr/libexec/gcr4-ssh-askpass.real|$T/real|" "$GUARD" > "$T/guard"; chmod
 ssh-keygen -q -t ed25519 -N right -f "$T/key"
 eval "$(ssh-agent -s)" >/dev/null
 run() { : > "$T/log"; RC=0; PATH="$T/bin:$PATH" SSH_ASKPASS="$T/guard" SSH_ASKPASS_REQUIRE=force timeout 30 ssh-add "$T/key" </dev/null >/dev/null 2>&1 || RC=$?; }
-loaded() { ssh-add -l 2>/dev/null | grep -q "$(ssh-keygen -lf "$T/key.pub" | awk '{print $2}')"; }
+loaded() { ssh-add -l 2>/dev/null | grep "$(ssh-keygen -lf "$T/key.pub" | awk '{print $2}')" >/dev/null; }
 asked() { grep -c '^ask ' "$T/log"; }
 
 echo right > "$T/saved"; : > "$T/typed"

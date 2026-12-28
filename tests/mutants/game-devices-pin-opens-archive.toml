@@ -1,0 +1,9 @@
+# The pin check compares the archive's sha256 and never unpacks it: the
+# bytes come from a pull request not yet reviewed. The test logs every tar
+# run to a file no pin check empties, so one run that opens it is seen.
+name = "game-devices-pin-opens-archive"
+file = ".github/scripts/game-devices-pin.sh"
+old = '''echo "game-devices-udev $version: the archive at the tag's address has the pinned sha256 ($sha)"'''
+new = '''tar -tzf "$T/archive" >/dev/null 2>&1 || true
+echo "game-devices-udev $version: the archive at the tag's address has the pinned sha256 ($sha)"'''
+must_fail = "bash tests/game-devices-udev.test.sh"

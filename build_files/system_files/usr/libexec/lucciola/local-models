@@ -51,7 +51,7 @@ status() {
   if systemctl --user -q is-active "$UNIT" 2>/dev/null; then echo "installed $v running"; else echo "installed $v stopped"; fi
 }
 
-has_nvidia() { lspci 2>/dev/null | grep -iE 'vga|3d controller|display controller' | grep -qi nvidia; }
+has_nvidia() { lspci 2>/dev/null | grep -iE 'vga|3d controller|display controller' | grep -i nvidia >/dev/null; }
 
 install() {
   local v="$OLLAMA_VERSION" archive tmp

@@ -1,0 +1,5 @@
+name = "keyring-error-unlocked"
+file = "build_files/system_files/usr/bin/lucciola-keyring"
+old = '''Locked 2>/dev/null)" || return 0'''
+new = '''Locked 2>/dev/null)" || { echo false; return 0; }'''
+must_fail = "bash tests/maintenance.test.sh"

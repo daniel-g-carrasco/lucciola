@@ -11,7 +11,7 @@
 
 Name:           noctalia-greeter
 Version:        %{greeter_version}
-Release:        11%{?dist}
+Release:        12%{?dist}
 Summary:        Login greeter for greetd with the look of Noctalia Shell
 License:        MIT AND (Apache-2.0 OR MIT)
 URL:            https://github.com/noctalia-dev/noctalia-greeter
@@ -126,6 +126,10 @@ install -m 0644 %{SOURCE1} %{buildroot}%{_datadir}/noctalia-greeter/assets/nocta
 %{_datadir}/polkit-1/actions/org.noctalia.greeter.apply-appearance.policy
 
 %changelog
+* Tue Dec 15 2026 Daniel Grasso Carrasco <code@danielgrasso.com> - %{greeter_version}-12
+- Upstream 1.7.3: the login screen's compositor waits for the GPUs named
+  in WLR_DRM_DEVICES, build warnings fixed. Lucciola's nine patches apply
+  unchanged.
 * Sat Nov 21 2026 Daniel Grasso Carrasco <code@danielgrasso.com> - %{greeter_version}-11
 - Upstream 1.7.1: the clock in the system's language when greetd does not
   pass it, logins cancelled before switching users, pointer speed and

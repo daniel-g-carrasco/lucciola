@@ -1,0 +1,7 @@
+# Every line of the list is one package name: a line with two words, or
+# with an option, is refused before it reaches rpm-ostree as root.
+name = "gaming-native-list-line-not-checked"
+file = "build_files/system_files/usr/libexec/lucciola/feature"
+old = '''    if [[ ! "$line" =~ ^[A-Za-z0-9][A-Za-z0-9+_.-]*$ ]]; then'''
+new = '''    if false; then'''
+must_fail = "bash tests/gaming-layer.test.sh"

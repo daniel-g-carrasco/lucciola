@@ -297,7 +297,7 @@ for img in "${IMAGES[@]}"; do
 done
 
 /usr/bin/python3 "$LIB/report.py" report "$OUT" > "$OUT/report.md"
-cp -r "$OUT" "$KEEP/" && rm -rf "$OUT"
+cp -R "$OUT" "$KEEP/" && rm -rf "$OUT"
 cat "$KEEP/results-$STAMP/report.md"
 echo
 echo "Report: $KEEP/results-$STAMP/report.md"

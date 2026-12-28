@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # Native gaming alignment, sourced by custom-kernel/install.sh (the why is
 # there, above the call) and tested by tests/gaming-align.test.sh with a
-# fake dnf. Needs GAMING_LAYER (the layer's packages) and log, err and
-# retry from 00-common.sh.
+# fake dnf and rpm. Needs GAMING_LAYER (the layer's packages) and log, err
+# and retry from 00-common.sh.
 
 # The transaction dnf would run to layer GAMING_LAYER on the image, printed;
 # 1 when the layer does not resolve or dnf gives no verdict.
@@ -35,13 +35,36 @@ gaming_align_list() {
                       { cand = "" }' | sort -u
 }
 
+# The packages of a plan (on stdin) that would take the place of a negativo17
+# build with one from another repository. negativo17 publishes the two
+# architectures of Mesa hours apart (i686 26.3.3-4 on 2026-12-25 at 17:42,
+# x86_64 the day after at 11:56); in between, the only pair that matches is
+# Fedora's, whose Mesa cannot decode H.264 and HEVC. The repository's priority
+# does not prevent it: dnf prefers a plan that resolves.
+gaming_align_swaps() {
+  local new repo old
+  awk '
+    /^ [^ ]/          { new = ($2 == "i686") ? "" : $1; repo = $4; next }
+    /^   replacing /  { if (new != "") print new, repo, $2; next }
+                      { new = "" }' | sort -u |
+  while read -r new repo old; do
+    [[ "$repo" != fedora-multimedia ]] || continue
+    [[ "$(rpm -q --qf '%{VENDOR}\n' "$old" 2>/dev/null)" != *negativo17* ]] || printf '%s\n' "$new"
+  done
+}
+
 # One view of the repositories: plan on fresh metadata, then install the
 # builds the plan picked on that same metadata (no clean, no refresh: the
 # three steps of 2026-10-21 must not straddle mirrors). 0 aligned, 1 the
-# downloads failed, 2 the layer does not resolve.
+# downloads failed, 2 the layer does not resolve, or only without codecs.
 gaming_align_round() {
-  local plan
+  local plan swaps
   plan="$(gaming_plan --refresh)" || return 2
+  swaps="$(gaming_align_swaps <<<"$plan" | tr '\n' ' ')"
+  if [[ -n "$swaps" ]]; then
+    err "the gaming-native layer fits only with Fedora's builds in place of negativo17's: ${swaps% }. Fedora's cannot decode H.264 and HEVC on the GPU, so the build stops. negativo17 is halfway through an update (its i686 and x86_64 versions differ); nothing to fix here, build again when they match"
+    return 2
+  fi
   mapfile -t GAMING_ALIGN < <(gaming_align_list <<<"$plan")
   if (( ${#GAMING_ALIGN[@]} == 0 )); then
     log "No image package needs upgrading for the gaming-native layer"

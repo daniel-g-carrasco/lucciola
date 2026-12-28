@@ -1,0 +1,9 @@
+# The update decision as it was until 2026-12-16: rpm-ostree's status piped
+# into grep -q under pipefail. When rpm-ostree is still writing after the
+# line that decides, SIGPIPE fails the pipeline, and a layered machine takes
+# bootc upgrade, which refuses it.
+name = "system-update-layers-through-a-pipe"
+file = "build_files/system_files/usr/libexec/margine/system-update"
+old = '''if grep -qE '^[[:space:]]*(Layered|Local)Packages:' <<<"$status"; then'''
+new = '''if rpm-ostree status 2>/dev/null | grep -qE '^[[:space:]]*(Layered|Local)Packages:'; then'''
+must_fail = "bash tests/system-update.test.sh"

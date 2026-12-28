@@ -53,8 +53,9 @@ on:
     types: [completed]
     branches: [main]
   schedule:
-    # 02:13, 08:13, 14:13, 20:13 UTC: about two hours after each base-watch
-    # tick (:23 every six hours), when a build it started has been promoted.
+    # 02:13, 08:13, 14:13, 20:13 UTC: a fallback. The reserve follows every
+    # smoke-boot run (workflow_run above); base-watch's watch has had no
+    # fixed hours since 2026-12-16 (hourly ticks, a watch when one is due).
     - cron: '13 2-23/6 * * *'
   workflow_dispatch:
 
@@ -69,7 +70,7 @@ concurrency:
 
 env:
   IMAGE_NAME: lucciola
-  IMAGE_DESC: "Lucciola kernel reserve: Umbriel with the Noctalia shell on Fedora Silverblue (Universal Blue main), Fedora's own kernel instead of the CachyOS one"
+  IMAGE_DESC: "Lucciola kernel reserve: Umbriel with the Noctalia shell on Fedora Silverblue, Fedora's own kernel instead of the CachyOS one"
   IMAGE_KEYWORDS: "bootc,ublue,silverblue,fedora-kernel,umbriel,noctalia,lucciola"
   TAG_FILE: build_files/system_files/usr/share/margine/kernel-reserve-tag
 
@@ -122,8 +123,8 @@ jobs:
           if [ "$EVENT" = workflow_dispatch ]; then
             # Test: this ref, the Containerfile's base as it is now.
             REF="$SHA"; PUBLIC=false; PUSH_TAG="${TAG}-test"; STABLE_DIGEST=""
-            BASE_NAME="$(sed -nE 's/^ARG BASE_IMAGE=(.*)$/\1/p' Containerfile | head -1)"
-            BASE_DIGEST="$(skopeo inspect --no-tags "docker://${BASE_NAME}" --format '{{.Digest}}')"
+            BASE_NAME="$(.github/scripts/resolve-base.sh --default)"
+            BASE_DIGEST="$(skopeo inspect --retry-times 3 --no-tags "docker://${BASE_NAME}" --format '{{.Digest}}')"
             VERSION="${PUSH_TAG}.${YMD}"
           else
             if ! RAW="$(skopeo inspect --retry-times 3 --no-tags "docker://${REPO_IMG}:stable" 2>&1)"; then
@@ -149,7 +150,7 @@ jobs:
             if [ -z "$BASE_DIGEST" ]; then
               # build.yml resolves the base digest best-effort; without it
               # "the same base" cannot be honoured, the current one is next best.
-              BASE_DIGEST="$(skopeo inspect --no-tags "docker://${BASE_NAME}" --format '{{.Digest}}')"
+              BASE_DIGEST="$(skopeo inspect --retry-times 3 --no-tags "docker://${BASE_NAME}" --format '{{.Digest}}')"
               echo "::warning:::stable carries no base.digest label: building on the current ${BASE_NAME} (${BASE_DIGEST})"
             fi
             PUBLIC=true; PUSH_TAG="${TAG}-candidate"; VERSION="${TAG}.${YMD}"
@@ -212,9 +213,15 @@ jobs:
       - name: The commit knows the kernel reserve
         # A :stable built before KERNEL_FLAVOR existed would ignore the build
         # argument and produce a second CachyOS image under the reserve's name.
+        # The steps below run the scripts of the commit that is built: one
+        # older than these is told so here, not an hour into the build.
         run: |
           grep -q '^ARG KERNEL_FLAVOR=' Containerfile \
             || { echo "::error::${{ needs.resolve.outputs.ref }} predates KERNEL_FLAVOR: no reserve can be built from it"; exit 1; }
+          for s in pull-image compare-packages build-qcow2; do
+            [ -x ".github/scripts/$s.sh" ] \
+              || { echo "::error::${{ needs.resolve.outputs.ref }} predates .github/scripts/$s.sh: this workflow cannot build a reserve from it"; exit 1; }
+          done
 
       - name: Harden podman storage (rpmdb corruption guard, as in build.yml)
         run: |
@@ -226,7 +233,8 @@ jobs:
           fi
           sudo sed -i -E 's|^(\s*mount_program\s*=)|# \1|' "$conf"
           sudo sed -i -E 's/,fsync=0//; s/fsync=0,//; s/"fsync=0"/""/' "$conf"
-          if podman info --format '{{.Store.GraphOptions}}' | grep -q mount_program; then
+          options="$(podman info --format '{{.Store.GraphOptions}}')"
+          if grep -q mount_program <<<"$options"; then
             echo "::error::podman still uses a userspace mount_program"
             exit 1
           fi
@@ -298,7 +306,7 @@ jobs:
           [ "$MODS" = "$KVER" ] || { echo "::error::/usr/lib/modules holds '$MODS', expected only $KVER"; exit 1; }
           command -v sbverify >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq sbsigntool; }
           sudo podman run --rm --entrypoint /usr/bin/cat "$SRC" "/usr/lib/modules/$KVER/vmlinuz" | cat > vmlinuz
-          sbverify --list vmlinuz | grep -q 'Fedora' \
+          sbverify --list vmlinuz | grep 'Fedora' >/dev/null \
             || { echo "::error::vmlinuz carries no Fedora signature"; sbverify --list vmlinuz || true; exit 1; }
           # v4l2loopback (the phone camera) is best-effort in the build, as on
           # :stable: a warning here, not a failure.
@@ -312,6 +320,21 @@ jobs:
           esac
           echo "kver=$KVER" >> "$GITHUB_OUTPUT"
           echo "Kernel in the reserve: $KVER (Fedora's, as in the base)"
+
+      - name: Packages missing, or from a different vendor, against :stable
+        # The same commit and base as :stable, built later: but for the kernel
+        # every package must be there, from the same vendor. In the images of
+        # 2026-12-26 only the three kernel-cachyos packages differ. A test run
+        # is compared with the current :stable, and only reported.
+        env:
+          BASE: ${{ needs.resolve.outputs.base }}
+          PUBLIC: ${{ needs.resolve.outputs.public }}
+          STABLE: ghcr.io/${{ github.repository_owner }}/lucciola${{ needs.resolve.outputs.stable_digest && format('@{0}', needs.resolve.outputs.stable_digest) || ':stable' }}
+        run: |
+          set -euo pipefail
+          ENFORCE=()
+          [ "$PUBLIC" = true ] && ENFORCE=(--enforce)
+          .github/scripts/compare-packages.sh "${ENFORCE[@]}" --base "$BASE" --without '^kernel-cachyos' "$SRC" "$STABLE"
 
       - name: Chunk the image (chunkah, same as build.yml)
         id: rechunk
@@ -365,10 +388,7 @@ jobs:
             [ -n "${l#*=}" ] || { echo "empty label ${l%%=*}, skipping"; continue; }
             label_args+=(--label "$l")
           done
-          for attempt in 1 2 3; do
-            sudo podman pull "$CHUNKAH_REF" && break
-            echo "chunkah pull attempt $attempt failed, retrying in 10s"; sleep 10
-          done
+          sudo .github/scripts/pull-image.sh "$CHUNKAH_REF"
           sudo podman inspect "$SRC" | sudo tee "${OUT_DIR}/config.json" >/dev/null
           sudo podman run --rm --pull=never \
             --security-opt label=type:unconfined_t \
@@ -424,7 +444,7 @@ jobs:
           trap 'sudo podman rm -f "$CID" >/dev/null 2>&1 || true' EXIT
           MNT="$(sudo podman mount "$CID")"
           KVER="$(sudo ls "$MNT/usr/lib/modules" | head -1)"
-          sudo sbverify --list "$MNT/usr/lib/modules/$KVER/vmlinuz" | grep -q 'Fedora' \
+          sudo sbverify --list "$MNT/usr/lib/modules/$KVER/vmlinuz" | grep 'Fedora' >/dev/null \
             || { echo "::error::the published kernel lost Fedora's signature"; exit 1; }
           echo "vmlinuz ($KVER) carries Fedora's signature"
           sudo podman unmount "$CID" >/dev/null
@@ -456,18 +476,50 @@ jobs:
       - name: Install syft (SBOM generator)
         uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
 
+      - name: SBOM components this commit must record
+        id: sbom_required
+        # The names come from the list of the commit that was checked out
+        # and built (the current :stable), never from this workflow, which
+        # is main's (build_files/sbom-required-components.txt says why). A
+        # commit from before the list existed (2026-12-14) recorded scrcpy
+        # and nothing else it had to: that is the one name written here.
+        # A commit that has the list and loses a component still fails at
+        # the merge below, and one that loses the list never becomes
+        # :stable: build.yml, which built it first, has no such branch.
+        run: |
+          set -euo pipefail
+          list=build_files/sbom-required-components.txt
+          if [ -f "$list" ]; then
+            names="$(grep -vE '^[[:space:]]*(#|$)' "$list" | tr '\n' ' ' || true)"
+            names="${names% }"
+            [ -n "$names" ] || { echo "::error::$list names no component"; exit 1; }
+          else
+            names="scrcpy"
+            echo "::notice::this commit has no $list (it is from before 2026-12-14): the SBOM must carry scrcpy"
+          fi
+          for n in $names; do
+            [[ "$n" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "::error::$list: '$n' is not a component name"; exit 1; }
+          done
+          echo "names=$names" >> "$GITHUB_OUTPUT"
+          echo "The SBOM must carry: $names"
+
       - name: Generate SBOM (mounted rootfs, as in build.yml)
         env:
           IMG: ${{ steps.chunked.outputs.image }}
+          REQUIRED: ${{ steps.sbom_required.outputs.names }}
         run: |
           set -euo pipefail
           sudo podman container create --replace --name sbom-export --entrypoint /bin/true "$IMG" >/dev/null
           ROOTFS="$(sudo podman mount sbom-export)"
           sudo "$(which syft)" --source-name "${IMAGE_NAME}:${{ needs.resolve.outputs.version }}" \
             "$ROOTFS" -o spdx-json=sbom.spdx.json
-          # Components installed outside RPM, as in build.yml (review N9).
+          # Components installed outside RPM, as in build.yml (review N9):
+          # the ones this commit must record (the step above).
+          REQUIRE=()
+          for n in $REQUIRED; do REQUIRE+=(--require "$n"); done
+          (( ${#REQUIRE[@]} )) || { echo "::error::no required SBOM component: the step above gave none"; exit 1; }
           sudo python3 .github/scripts/sbom-add-components.py --rootfs "$ROOTFS" \
-            --sbom sbom.spdx.json --require scrcpy
+            --sbom sbom.spdx.json "${REQUIRE[@]}"
           sudo chown "$(id -u):$(id -g)" sbom.spdx.json
           echo "SBOM package count: $(jq '.packages | length' sbom.spdx.json)"
           sudo podman unmount sbom-export >/dev/null || true
@@ -523,7 +575,7 @@ jobs:
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: v3.1.6
+          cosign-release: v3.1.7
 
       - name: Cosign login to GHCR
         run: |
@@ -553,7 +605,7 @@ jobs:
           path: .
 
       - name: Install ORAS
-        uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
+        uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
 
       - name: Attach + cosign-sign SBOM
         env:
@@ -633,23 +685,8 @@ jobs:
           ls -la /dev/kvm || true
 
       - name: Build qcow2 with bootc-image-builder
-        run: |
-          set -euo pipefail
-          mkdir -p output
-          sudo podman pull "$PINNED"
-          # Same builder digest and disk layout as smoke-boot.yml.
-          sudo podman run --rm \
-            --privileged \
-            --security-opt label=type:unconfined_t \
-            -v "$(pwd)/output:/output" \
-            -v /var/lib/containers/storage:/var/lib/containers/storage \
-            -v "$(pwd)/disk_config/disk-smoke.toml:/config.toml:ro" \
-            quay.io/centos-bootc/bootc-image-builder@sha256:7ae88b8d6f2cabfa971d7836b96d6cac19cd1384e658031bd154f9687e929905 \
-            --type qcow2 \
-            --rootfs btrfs \
-            "$PINNED"
-          ls -la output/qcow2/
-          sudo chown "$(id -u):$(id -g)" -R output/
+        # Same disk layout as smoke-boot.yml.
+        run: .github/scripts/build-qcow2.sh "$PINNED" disk_config/disk-smoke.toml
 
       - name: Prepare Secure Boot variables (Microsoft keys + Margine MOK)
         # Fedora's kernel boots on the Microsoft keys alone (shim carries
@@ -717,7 +754,7 @@ jobs:
         if: success() && steps.boot.outputs.passed == 'true'
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: v3.1.6
+          cosign-release: v3.1.7
 
       - name: Image must be signed with the Margine key
         if: success() && steps.boot.outputs.passed == 'true'

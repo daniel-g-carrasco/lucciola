@@ -111,6 +111,15 @@ touchpad_scroll_factor = 0.625
 match.app_id = '^(com\.microsoft\.VSCode|[Cc]ode|code-url-handler|org\.chromium\.Chromium|[Cc]hromium(-browser)?|google-chrome|brave-browser|microsoft-edge(-stable|-beta|-dev)?|msedge|com\.microsoft\.Edge|[Bb]itwarden|com\.bitwarden\.desktop|discord|com\.discordapp\.Discord)$'
 touchpad_scroll_factor = 0.47
 
+# "Show in folder" in a browser, when Files already has that folder open:
+# the Firefox family does not hand its activation token on to the portal, so
+# Files asks for the focus with a token Umbriel does not trust, and its
+# window was only marked urgent, perhaps off screen: the click seemed to do
+# nothing. Files' requests are honoured, whoever caused them.
+[[window_rule]]
+match.app_id = '^org\.gnome\.Nautilus$'
+focus_on_activate = true
+
 # The keyring's password prompt: under the bar, not in the middle.
 [[window_rule]]
 match.app_id = "^gcr-prompter$"

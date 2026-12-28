@@ -11,7 +11,7 @@ status line, the name, and the taller of the two forms. The status line stays
 one line, with an ellipsis for what does not fit: wrapping would move the form
 again. The messages seen in practice fit (the panel takes about 60 characters).
 
-Applied by lucciola/greeter/noctalia-greeter.spec to the v1.7.1 tag, after
+Applied by lucciola/greeter/noctalia-greeter.spec to the v1.7.3 tag, after
 0005. Could be proposed upstream (noctalia-dev/noctalia-greeter).
 
 diff --git a/src/greeter/greeter_surface.cpp b/src/greeter/greeter_surface.cpp

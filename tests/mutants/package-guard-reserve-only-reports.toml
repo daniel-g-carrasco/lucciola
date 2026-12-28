@@ -1,0 +1,6 @@
+# A reserve with Fedora's Mesa in place of negativo17's must not be published.
+name = "package-guard-reserve-only-reports"
+file = ".github/workflows/build-fedora-kernel.yml"
+old = '''          [ "$PUBLIC" = true ] && ENFORCE=(--enforce)'''
+new = '''          [ "$PUBLIC" = never ] && ENFORCE=(--enforce)'''
+must_fail = "bash tests/package-removal-guard.test.sh"

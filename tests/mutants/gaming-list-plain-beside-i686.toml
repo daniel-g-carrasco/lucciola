@@ -1,0 +1,9 @@
+# The list as it was first written on 2026-12-14: a plain name beside its
+# name.i686 line. dnf and rpm-ostree then install the i686 build alone.
+name = "gaming-list-plain-beside-i686"
+file = "build_files/60-ujust-services/gaming-native-packages.txt"
+old = '''libFAudio.x86_64
+libFAudio.i686'''
+new = '''libFAudio
+libFAudio.i686'''
+must_fail = "bash tests/gaming-layer.test.sh"

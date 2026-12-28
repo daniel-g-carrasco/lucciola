@@ -1,0 +1,6 @@
+# A line allows one vendor, not whichever comes within its two weeks.
+name = "package-guard-any-expected-vendor"
+file = ".github/scripts/package-removal-guard.py"
+old = '''if name not in expected or expected[name][1] != change[1]:'''
+new = '''if name not in expected:'''
+must_fail = "bash tests/package-removal-guard.test.sh"

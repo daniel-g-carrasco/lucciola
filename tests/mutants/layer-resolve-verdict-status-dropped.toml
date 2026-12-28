@@ -1,0 +1,7 @@
+# layer-resolve.sh exits with the verdict's status: build.yml and the watch
+# read the exit code, not the line, so a FAIL that exits 0 is a PASS.
+name = "layer-resolve-verdict-status-dropped"
+file = ".github/scripts/layer-resolve.sh"
+old = '''    exit $?'''
+new = '''    exit 0'''
+must_fail = "bash tests/layer-resolve.test.sh"

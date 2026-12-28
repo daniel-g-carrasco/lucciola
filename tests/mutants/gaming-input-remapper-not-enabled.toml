@@ -1,0 +1,10 @@
+# Without its line in the preset, input-remapper's daemon stays off after
+# the layer brings it (Fedora's 99-default-disable.preset), and the presets
+# a person marked "autoload" are never applied.
+name = "gaming-input-remapper-not-enabled"
+file = "build_files/system_files/usr/lib/systemd/system-preset/50-lucciola-layers.preset"
+old = '''
+enable input-remapper.service'''
+new = '''
+disable input-remapper.service'''
+must_fail = "bash tests/gaming-layer.test.sh"

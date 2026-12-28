@@ -1,0 +1,7 @@
+# Remove is all or nothing: without the list the RPMs cannot be named, and
+# going on would take the Flatpaks and leave the system packages.
+name = "gaming-native-remove-without-list"
+file = "build_files/system_files/usr/libexec/lucciola/feature"
+old = '''  native_list || die "gaming-native remove: $NATIVE_LIST_PROBLEM (a broken image?): nothing removed"'''
+new = '''  native_list || true'''
+must_fail = "bash tests/gaming-layer.test.sh"

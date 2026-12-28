@@ -1,0 +1,7 @@
+# The age of the Fedora image under the base must come from its own version,
+# not from the day Universal Blue rebuilt on top of it.
+name = "base-age-reads-created"
+file = ".github/scripts/base-age.sh"
+old = '''source_age="$(days "${BASH_REMATCH[1]}")"'''
+new = '''source_age="$age"'''
+must_fail = "bash tests/base-age.test.sh"

@@ -1,8 +1,8 @@
 # Packages expected to leave the image, compared with the published :candidate.
 #
 # Every main build compares its `rpm -qa` with the :candidate the registry
-# serves (build.yml, "Packages removed since the published image";
-# .github/scripts/package-removal-guard.py). A package that disappears and
+# serves (.github/scripts/compare-packages.sh and
+# package-removal-guard.py). A package that disappears and
 # is not listed here fails the build: on 2026-10-11 a base change made the
 # trim step remove more than it was written for, and images without Nautilus
 # and Ptyxis were published with every check green.
@@ -14,7 +14,10 @@
 #
 # Add the line in the pull request that removes the package (or, after a
 # base-image change, in the pull request that accepts the removal). A line
-# is good for 14 days from its date; after that it fails the build and must
-# be deleted, so this file never becomes a permanent allowlist. Added
-# packages are only reported, in the step summary.
-
+# is good for 14 days from its date; after that it allows nothing and is
+# only waiting to be deleted, so this file never becomes a permanent
+# allowlist. Added packages are only reported, in the step summary.
+#
+# A dependency nothing needs any more (libraries, Perl or Python modules,
+# nothing else in it, not in the base, not named in our sources) needs no
+# line: the guard accepts it and says so.

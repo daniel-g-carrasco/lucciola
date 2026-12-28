@@ -1,11 +1,11 @@
 # =============================================================================
-# Lucciola: a bootc image on Fedora Silverblue (Universal Blue main), CachyOS
-# kernel, Umbriel with the Noctalia shell
+# Lucciola: a bootc image on Fedora Silverblue, CachyOS kernel, Umbriel with
+# the Noctalia shell
 # =============================================================================
 #
 # This Containerfile composes the Lucciola image as:
 #
-#   FROM ghcr.io/ublue-os/silverblue-main:45  (Universal Blue main: Fedora Silverblue 45)
+#   FROM quay.io/fedora/fedora-silverblue:45  (Fedora's own Silverblue image)
 #   + custom kernel from CachyOS COPR (signed with our MOK in a stage of
 #     its own, the only place the private key is mounted)
 #   + the layer inherited from Margine OS (build_files/: update flow, Secure Boot and TPM
@@ -23,13 +23,24 @@
 # =============================================================================
 
 # ----- Base image, as a build argument ---------------------------------------
-# Universal Blue's silverblue-main: Fedora Silverblue plus their automation
-# (ujust, the update services, signing policy, udev rules) and nothing else.
-# Margine built on Bluefin DX until 2026-10-11; what DX added is Margine's
-# own now (build_files/15-devstack, 12-base-trim, the flatpak-preinstall
-# unit, uupd from the COPR) and the switch was proven by trial builds and a
-# smoke-boot of the trial image (ADR 0010). Still an ARG, so a build can be
-# pointed at another base without editing this file:
+# Fedora's own Silverblue, published every night (since 2026-12-26). Before
+# it: Bluefin DX until 2026-10-11 (ADR 0010), then Universal Blue's
+# silverblue-main, which is built on a Fedora image that stopped on
+# 2026-12-22, and a base that stops takes Fedora's security fixes with it.
+# Fedora signs the packages of this image and not the image: the build checks
+# every file of it first (.github/scripts/verify-fedora-image.sh, claim C22).
+#
+# What Universal Blue added is Lucciola's own now, in the steps that add what
+# the base lacks and take out what it has too much: custom-kernel/
+# full-codecs.sh, 12-base-trim, 15-devstack, 16-image-trust. Four files of
+# their base that belong to no package are in build_files/system_files, as
+# they were there: Flathub, the age of core dumps, dracut's zstd, and the
+# emergency shell with a locked root, coreos-sulogin-force-generator (from
+# coreos/fedora-coreos-config, overlay.d/05core; Copyright 2018 Fedora CoreOS
+# Authors, MIT license).
+#
+# On Universal Blue's base the same steps find nothing to do, so the way back
+# is this one line. To try it, or another base, without editing the file:
 #
 #   buildah build --build-arg BASE_IMAGE=ghcr.io/ublue-os/silverblue-main:45
 #
@@ -38,12 +49,12 @@
 # (.github/scripts/resolve-base.sh) and passes repository@digest here, the
 # same digest it writes in the base.digest label, so both stages below and
 # the label name one base.
-ARG BASE_IMAGE=ghcr.io/ublue-os/silverblue-main:45
+ARG BASE_IMAGE=quay.io/fedora/fedora-silverblue:45
 # Noctalia Greeter's pinned tag and the sha256 of its archive: declared here,
 # before any FROM, so the stage that builds it and the step that installs it
 # read the same value (see the greeter-rpm stage).
-ARG NOCTALIA_GREETER_VERSION=1.7.1
-ARG NOCTALIA_GREETER_SHA256=79344d9629393ab3f4d605068eec94d2bfe8e12402618e1521f46111e27ff6ed
+ARG NOCTALIA_GREETER_VERSION=1.7.3
+ARG NOCTALIA_GREETER_SHA256=c62bb5879e9db264d3bc1a9e4b9224e49f2c14da53be44204a0dd2b119c0082a
 # xdg-desktop-portal-luminous's pinned tag and archive sha256, the same way
 # (see the luminous-rpm stage).
 ARG LUMINOUS_VERSION=0.1.21
@@ -53,11 +64,11 @@ ARG LUMINOUS_SHA256=d6df0ac024409de9e38f0890799b0ef3eaf71156692cc48fc0fe9059f79e
 # stage). Renovate proposes new tags from the "renovate:" lines
 # (.github/renovate.json5); the sha256 is set by hand.
 # renovate: depName=noctalia-dev/umbriel
-ARG UMBRIEL_VERSION=1.0.0
-ARG UMBRIEL_SHA256=d10ef32170a990f06137e2b6854f7990cacb3416b5141367c66a8478fa274e05
+ARG UMBRIEL_VERSION=1.1.0
+ARG UMBRIEL_SHA256=b1032404060f4c0d5e783ac0bf3acde70e0f49a2f67c85c3b998cdbad230d13c
 # renovate: depName=noctalia-dev/xdg-desktop-portal-umbriel
-ARG UMBRIEL_PORTAL_VERSION=1.0.0
-ARG UMBRIEL_PORTAL_SHA256=c0ed592a943da0d97f7f018dccb167138bcfcc277a28fac5f499cb48721c8877
+ARG UMBRIEL_PORTAL_VERSION=1.1.0
+ARG UMBRIEL_PORTAL_SHA256=931feba6639a48db81dead93861be5c0213dc373b9de1a27537c5f8c3338471e
 
 # ----- Build context: scripts that should NOT end up in the final image -----
 FROM scratch AS ctx
@@ -167,7 +178,7 @@ RUN --mount=type=cache,dst=/var/cache \
         UMBRIEL_PORTAL_VERSION="${UMBRIEL_PORTAL_VERSION}" UMBRIEL_PORTAL_SHA256="${UMBRIEL_PORTAL_SHA256}" \
         bash /src/build-rpm.sh
 
-# ----- The build: Universal Blue silverblue-main:45 unless overridden -----
+# ----- The build: Fedora's Silverblue unless overridden -----
 FROM ${BASE_IMAGE} AS system
 
 # ----- Custom kernel (CachyOS via COPR) + the Margine layer -----
@@ -247,7 +258,13 @@ FROM system
 # Version and release only: build.sh adds the base's Fedora tag (.fc44, .fc45).
 # The build does not depend on the repositories still having that build:
 # when they drop it, build.sh installs Koji's signed copy of it (2026-10-20).
-ARG NOCTALIA_VR=5.6.0-1
+# Noctalia and Umbriel move together: Noctalia talks to Umbriel over its IPC
+# and supports only its latest release, so an Umbriel that changes its IPC
+# needs the Noctalia that follows it (Umbriel 1.0.0 renamed its workspaces
+# and Noctalia 5.6.0's dock stopped seeing windows until 5.7.0). Renovate
+# proposes both in one "Umbriel and Noctalia" PR (.github/renovate.json5).
+# renovate: depName=noctalia-dev/noctalia
+ARG NOCTALIA_VR=5.8.0-1
 # The greeter RPM comes from the greeter-rpm stage; build.sh installs exactly
 # the version that stage built (the ARG at the top).
 ARG NOCTALIA_GREETER_VERSION

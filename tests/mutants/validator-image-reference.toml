@@ -1,0 +1,6 @@
+# The registry shorthand in the boot VM has no docker:// separator.
+name = "validator-image-reference"
+file = "build_files/40-spec-scripts/scripts/validate-margine-system"
+old = '''for prefix in ("ostree-unverified-registry:", "ostree-image-signed:docker://",'''
+new = '''for prefix in ("ostree-image-signed:docker://",'''
+must_fail = "bash tests/maintenance.test.sh"

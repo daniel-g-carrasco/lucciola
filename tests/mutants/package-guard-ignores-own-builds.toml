@@ -1,0 +1,7 @@
+# What is built here (umbriel, the greeter) has no vendor: a package of the
+# same name from a repository in its place is a change like any other.
+name = "package-guard-ignores-own-builds"
+file = ".github/scripts/package-removal-guard.py"
+old = '''if new[name] != published[name]}'''
+new = '''if new[name] != published[name] and "(none)" not in new[name] | published[name]}'''
+must_fail = "bash tests/package-removal-guard.test.sh"

@@ -5,12 +5,14 @@ tests/system-logic.test.sh with python3 -I and no GTK: which image a machine
 follows, what rpm-ostree's JSON says, when an update counts as available,
 how pending apps and checks are worded."""
 
+import ast
 import json
 import re
 import subprocess
 import sys
 import time
 from pathlib import Path
+from unittest.mock import Mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "build_files/system_files/usr/share/lucciola/system"))
@@ -130,6 +132,10 @@ check("tpm status: no PIN asked", ls.parse_tpm_status(tpm_no_pin)["pin"] is Fals
 st = ls.parse_tpm_status(tpm_pin)
 check("tpm status: PIN asked", st["pin"] is True and st["token"] and st["wired"])
 check("tpm summary: on, and the sentence names the PIN", ls.tpm_summary(st)[0] == "on" and "PIN" in ls.tpm_summary(st)[1] and "PIN" not in ls.tpm_summary(ls.parse_tpm_status(tpm_no_pin))[1])
+check("tpm button: enroll, or enroll again when a key is there but the TPM may no longer give it",
+      [ls.tpm_enable_title(s) for s in ("off", "half", "unknown")] == ["Let the TPM Unlock the Disk…"] * 3
+      and ls.tpm_enable_title("on") == "Let the TPM In Again…" and "let the TPM in again" in ls.tpm_summary(st)[1])
+check("tpm button: none without a chip or without encryption", ls.tpm_enable_title("no-tpm") == ls.tpm_enable_title("unencrypted") == "")
 check("tpm pin: empty", ls.tpm_pin_problem("", "") == "Choose a PIN")
 check("tpm pin: five characters are too few", "At least 6" in ls.tpm_pin_problem("12345", "12345"))
 check("tpm pin: the two differ", ls.tpm_pin_problem("123456", "123457") == "The two PINs differ")
@@ -230,6 +236,22 @@ check("feature_statuses: a missing feature is simply absent from the dict", "doc
 check("gaming_state prefers the native variant", ls.gaming_state(sts["gaming"], sts["gaming-native"])["variant"] == "native")
 check("gaming_state falls back to the Flatpak variant", ls.gaming_state({"state": "installed", "detail": ""}, {"state": "absent", "detail": ""})["variant"] == "flatpak")
 check("gaming_state: a pending native layer counts as native", ls.gaming_state({"state": "partial", "detail": ""}, {"state": "pending", "detail": ""})["state"] == "pending")
+grown = ls.gaming_state({"state": "partial", "detail": "4 of 7 apps"}, {"state": "partial", "detail": "Install adds them"})
+check("gaming_state: a native layer missing packages is still the native variant", grown["variant"] == "native" and grown["detail"] == "Install adds them", grown)
+check("gaming_state: and its Install opens with Native Variant on", grown["native_incomplete"] is True and
+      ls.gaming_state({"state": "absent", "detail": ""}, {"state": "installed", "detail": ""})["native_incomplete"] is False and
+      ls.gaming_state({"state": "partial", "detail": ""}, {"state": "absent", "detail": ""})["native_incomplete"] is False)
+# A native list the helper cannot read: the row is the native variant's
+# "not available" and offers neither button, whatever the Flatpak variant says.
+check("feature_status: unavailable is a state of its own, not unknown",
+      ls.feature_status("state=unavailable\ndetail=the list cannot be used\n")["state"] == "unavailable")
+lost = ls.gaming_state({"state": "partial", "detail": "4 of 7 apps"}, {"state": "unavailable", "detail": "the list cannot be used"})
+check("gaming_state: an unreadable native list wins over the Flatpak variant", lost["variant"] == "native" and lost["state"] == "unavailable", lost)
+check("  and its row offers neither Install nor Remove",
+      lost["state"] not in ls.FEATURE_INSTALL_STATES and lost["state"] not in ls.FEATURE_REMOVE_STATES)
+check("every state has a label, and the buttons know only states",
+      set(ls.FEATURE_STATES) | {"unknown"} == set(ls.FEATURE_STATE_LABELS) and
+      set(ls.FEATURE_INSTALL_STATES) | set(ls.FEATURE_REMOVE_STATES) <= set(ls.FEATURE_STATE_LABELS))
 
 # apps_profile
 check("apps_profile stock", ls.apps_profile("absent", "absent") == "stock")
@@ -773,6 +795,44 @@ check("search: the limit holds", len(ls.search("a", [{"kind": "row", "title": f"
 check("search: where a result is", ls.search_caption(found[3]) == "Startup & Security › Kernel"
       and ls.search_caption(found[2]) == "Startup & Security" and ls.search_caption(found[0]) == "")
 window_source = (ROOT / "build_files/system_files/usr/libexec/margine/system-gui").read_text()
+
+
+class FakeWindow:
+    """Stands in for the window: every widget it is asked for is a mock."""
+
+    def __init__(self):
+        self._current = lambda *_: True
+        self._may = lambda *_: True
+
+    def __getattr__(self, name):
+        widget = Mock()
+        setattr(self, name, widget)
+        return widget
+
+
+def tpm_button(status, **sb):
+    """(visible, sensitive, title) of the enrolling button for a helper's
+    answer, and the row's last words, from the window's own code."""
+    method = next(n for n in ast.walk(ast.parse(window_source)) if isinstance(n, ast.FunctionDef) and n.name == "_set_tpm")
+    scope = {"ls": ls}
+    exec(compile(ast.Module([method], []), "system-gui", "exec"), scope)  # noqa: S102
+    window = FakeWindow()
+    scope["_set_tpm"](window, 1, ls.parse_tpm_status(status), 0, {"secure_boot": True, "key": "enrolled"} | sb)
+    b = window._tpm_enable_button
+    return b.set_visible.call_args[0][0], b.set_sensitive.call_args[0][0], b.set_title.call_args[0][0], window._tpm_row.set_subtitle.call_args[0][0]
+
+
+check("tpm button: offered when a key is enrolled, with or without a PIN",
+      tpm_button(tpm_no_pin)[:3] == tpm_button(tpm_pin)[:3] == (True, True, "Let the TPM In Again…"), tpm_button(tpm_no_pin))
+check("tpm button: a key enrolled with Secure Boot off works, and nothing says otherwise",
+      tpm_button(tpm_no_pin, secure_boot=False) == tpm_button(tpm_no_pin, key="absent") == tpm_button(tpm_no_pin))
+tpm_off = tpm_root.replace("✓ enrolled", "— not enrolled")
+check("tpm button: the first time, Secure Boot and the key come first, and the row says so",
+      tpm_button(tpm_off)[1] is True and "come first" not in tpm_button(tpm_off)[3]
+      and all(tpm_button(tpm_off, **sb)[1] is False and "come first" in tpm_button(tpm_off, **sb)[3]
+              for sb in ({"secure_boot": False}, {"secure_boot": None}, {"key": "absent"})))
+check("tpm button: hidden when the disk is not encrypted", tpm_button("LUKS root detection failed")[0] is False)
+
 lost = [title for title in ls.SEARCH_KEYWORDS if f'"{title}"' not in window_source]
 check("search: every keyword belongs to a title the window still has", not lost, f"gone from the window: {lost}")
 

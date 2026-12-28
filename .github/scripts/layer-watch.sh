@@ -2,7 +2,7 @@
 # Do the on-demand layers still resolve against the published image, and
 # should a build start because one does not?
 #
-#   usage: layer-watch.sh <image-ref>        (base-watch.yml, every six hours)
+#   usage: layer-watch.sh <image-ref>        (base-watch.yml, about every six hours)
 #   env:   LAYERS        the layers to check (default: gaming-native developer phone,
 #                        the ones build.yml checks)
 #          MAX_TRIES     builds after the image before giving up (default 2)
@@ -24,8 +24,14 @@
 # cures it: the build aligns the image with what the repositories hold
 # (build_files/custom-kernel/gaming-align.sh).
 #
-# The verdict is layer-resolve.sh's, against the image people run, and the
-# majority of up to three looks decides it (two that agree end it): the
+# The verdict is layer-resolve.sh's, against the image people run: rc 1
+# when the layer does not resolve and, since 2026-12-14, when it resolves
+# with an i686 package off its x86_64 twin's version, which rpm-ostree may
+# refuse to install. A build cures that when its alignment moves the
+# image's twin; when it does not (a pair the layer brings in two versions
+# while Fedora is halfway through a push, a twin dnf saw no need to
+# upgrade), two builds later the verdict is "stuck" below and a person is
+# told. The majority of up to three looks decides it (two that agree end it): the
 # mirrors disagree while a push propagates, and each look picks its mirror
 # afresh. On 2026-12-11 one mirror still served libcurl -12 and another -13:
 # the image of the 10th failed on the second and resolved on the first,
@@ -44,7 +50,7 @@
 #   - otherwise the builds did not cure it (Fedora halfway through a push,
 #     a package that is really broken, a build red for another reason):
 #     stuck, no build, and the workflow sends the ntfy notification at
-#     every tick until the image resolves again. That is the bound on the
+#     every watch until the image resolves again. That is the bound on the
 #     loop: at most MAX_TRIES builds for one image, then a person.
 set -euo pipefail
 
@@ -73,12 +79,7 @@ decide() {
 }
 out() { printf '%s=%s\n' "$1" "$2" >> "$OUT"; }
 
-pulled=false
-for attempt in 1 2 3; do
-  if podman pull --quiet "$IMAGE" > /dev/null; then pulled=true; break; fi
-  echo "pull of $IMAGE, attempt $attempt, failed; retrying in ${PULL_PAUSE:-15} s"; sleep "${PULL_PAUSE:-15}"
-done
-if [[ "$pulled" != true ]]; then
+if ! "$(dirname "$0")/pull-image.sh" "$IMAGE"; then
   echo "::warning::could not pull $IMAGE: the layers were not checked"
   { echo "### On-demand layers against $IMAGE"; echo; echo "Not checked: the image could not be pulled."; } >> "$SUMMARY"
   out rebuild false; out stuck false
@@ -122,7 +123,8 @@ for layer in $broken; do
     echo
     echo "#### $layer: what dnf says"
     echo '```'
-    grep -E '^Problem|^  - |cannot install|conflicting' "$LOGS/$layer.log" | head -n 20 || true
+    # dnf's problems, or the i686 packages off their twin, "  name (version, image|layer version)".
+    grep -E '^Problem|^  - |cannot install|conflicting|^  [^ ]+ \([^ ]+, (image|layer) [^ ]+\)$' "$LOGS/$layer.log" | head -n 20 || true
     echo '```'
   } >> "$SUMMARY"
 done

@@ -6,7 +6,7 @@
 # stale allowlist entry, a secret outside env:, an action between staging
 # and the build, a wipe that is late or not `if: always()`, and a stray
 # reader of the staged directory each fail, naming the place. The real
-# tree is judged by lint's policy job (red until the mok-sign stage lands).
+# tree is judged by lint's policy job.
 # PyYAML is needed (lint.yml installs it).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -1,0 +1,22 @@
+# Services of packages the image does not carry: an on-demand layer brings
+# them (build_files/60-ujust-services/), and this is what turns them on.
+# rpm-ostree runs a layered package's scriptlets with systemctl limited to
+# "preset" (its systemctl-wrapper.sh), so the package's own %post enables
+# the unit in the new deployment's /etc, and removing the layer takes the
+# link away with the package. Without a line here Fedora's
+# 99-default-disable.preset leaves the unit off.
+#
+# input-remapper (ujust lucciola-gaming-native): its daemon applies the
+# presets a person marked "autoload", at login and when the device is
+# plugged in; the window alone can only start it for the session, with a
+# password each time.
+# What the line turns on: Fedora's unit has no User=, so the daemon runs as
+# root, from every boot (WantedBy=default.target), and reads the input
+# devices it remaps. The recipe, the Gaming row of Lucciola System and its
+# password prompt say so before the layer is installed
+# (tests/gaming-layer.test.sh keeps the three).
+# Who it reaches: a preset names a unit, not how its package arrived. It
+# does nothing on a machine without the package, and it also turns the
+# service on for someone who layers input-remapper by hand, outside the
+# gaming layer. Removing the package takes the unit and its link away.
+enable input-remapper.service

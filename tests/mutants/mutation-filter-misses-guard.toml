@@ -1,0 +1,9 @@
+# A guard outside mutation.yml's path filter can be broken in a pull
+# request that runs no mutant: the game-devices step was one until
+# 2026-12-14.
+name = "mutation-filter-misses-guard"
+file = ".github/workflows/mutation.yml"
+old = '''      - 'build_files/65-game-devices/**'
+'''
+new = ''''''
+must_fail = "bash tests/mutation-filter.test.sh"

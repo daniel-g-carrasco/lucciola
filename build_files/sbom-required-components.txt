@@ -1,0 +1,18 @@
+# The components the build installs outside RPM on every run, one name per
+# line: the published SBOM must carry each of them, and the workflows stop
+# when one is missing (.github/scripts/sbom-add-components.py --require).
+#
+# The single list: build.yml and build-fedora-kernel.yml read this file
+# from the commit they build, and neither names a component itself. That
+# matters for the kernel reserve, which builds the commit of the current
+# :stable with the workflow of main: the workflow of 2026-12-14 required
+# game-devices-udev by name, of a :stable whose source had no such step.
+# What a commit must record is what that commit's source says here.
+#
+# A name goes here when a build script records it unconditionally (a
+# `python3 /ctx/sbom-component.py --name NAME` at the start of a line), and
+# only then: tests/sbom-components.test.sh keeps the two in step.
+# ublock-origin is recorded only when its download worked (the build goes
+# on without the seed), so it is not required.
+scrcpy
+game-devices-udev

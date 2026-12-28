@@ -1,0 +1,9 @@
+# What the build records on every run is on the list of what the SBOM must
+# carry: off the list, an image that lost the component publishes an SBOM
+# without it and nothing stops.
+name = "sbom-required-list-drops-component"
+file = "build_files/sbom-required-components.txt"
+old = '''scrcpy
+game-devices-udev'''
+new = '''scrcpy'''
+must_fail = "bash tests/sbom-components.test.sh"

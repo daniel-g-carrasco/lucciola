@@ -1,7 +1,7 @@
 # How Lucciola is built
 
-Lucciola is one image, built by this repository from Universal Blue's
-`silverblue-main:45`. The `Containerfile` runs two layers on top of it:
+Lucciola is one image, built by this repository from Fedora's own
+`fedora-silverblue:45`. The `Containerfile` runs two layers on top of it:
 
 - `build_files/`, inherited from Margine OS, the GNOME image Lucciola grew
   from: the CachyOS kernel signed with the MOK, Secure Boot and TPM2 disk
@@ -21,7 +21,8 @@ This layer adds:
   `umbriel/`), and `noctalia` from Fedora at a
   pinned version (`NOCTALIA_VR` in the Containerfile, the Fedora tag comes
   from the base: bump it only together with a test boot, since upstream
-  supports only its latest release; when the repositories no longer carry
+  supports only its latest release; Renovate proposes it in one PR with
+  Umbriel, since the two move together; when the repositories no longer carry
   that build, the image takes Koji's copy of it, signed by Fedora and
   checked against the release key before dnf sees it);
 - the Umbriel defaults in `/usr/share/lucciola/umbriel/config.toml`, loaded

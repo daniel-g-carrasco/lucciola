@@ -12,8 +12,8 @@ set -euo pipefail
 # GNOME's About panel, and our own validate-atomic-layout all see
 # "Margine". ID=fedora (see below) keeps distro-tooling that branches
 # on Fedora behaviour working; ID_LIKE=fedora names the family (the
-# base is Universal Blue's silverblue-main since 2026-10-11; it read
-# ID_LIKE=bluefin while Margine built on Bluefin DX).
+# base is a Fedora Silverblue since 2026-10-11; it read ID_LIKE=bluefin
+# while Margine built on Bluefin DX).
 #
 # Layout: /usr/lib/os-release is the canonical file (writable here at
 # build time), /etc/os-release is a symlink to the relative path

@@ -1,0 +1,7 @@
+# Without the check the image ships Fedora's Mesa whenever negativo17 has its
+# two architectures at different versions: no H.264 and HEVC on the GPU.
+name = "gaming-align-any-vendor"
+file = "build_files/custom-kernel/gaming-align.sh"
+old = '''  if [[ -n "$swaps" ]]; then'''
+new = '''  if false; then'''
+must_fail = "bash tests/gaming-align.test.sh"

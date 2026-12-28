@@ -1,0 +1,8 @@
+# Renovate moves the tag and leaves the sha256: with no check of the pair,
+# every check of the pull request is green and the first build of main
+# stops at the sha256.
+name = "game-devices-pin-tag-without-sha"
+file = ".github/scripts/game-devices-pin.sh"
+old = '''if [[ -n "$base_version" && "$version" != "$base_version" && "$sha" == "$base_sha" ]]; then'''
+new = '''if false; then'''
+must_fail = "bash tests/game-devices-udev.test.sh"
