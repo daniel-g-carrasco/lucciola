@@ -22,8 +22,8 @@ log "Installing phone-cam dependencies (android-tools, gtk4 gst sink)"
 dnf -y install --no-docs --setopt=install_weak_deps=False \
   android-tools gstreamer1-plugin-gtk4 qrencode
 
-SCRCPY_VERSION=5.1
-SCRCPY_SHA256=2baf9aa7ce484f23fea9acde48dc9d339a271c04ba36df301a6741ffa96e769e
+SCRCPY_VERSION=5.2
+SCRCPY_SHA256=b5a13b73dd82d39dd2816b68e28c2f1ef8944d116b29b21b7f0ffd4cda174a9d
 SCRCPY_TAR="scrcpy-linux-x86_64-v${SCRCPY_VERSION}.tar.gz"
 
 log "Installing scrcpy v${SCRCPY_VERSION} from the official release tarball"
