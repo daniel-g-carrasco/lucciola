@@ -17,8 +17,8 @@ This layer adds:
 - Umbriel and its portal backend, built from pinned release tags by the
   Containerfile's `umbriel-rpm` stage (`UMBRIEL_VERSION`,
   `UMBRIEL_PORTAL_VERSION` and their sha256, which Renovate proposes and a
-  reviewer completes; specs and Lucciola's two colour patches in
-  `umbriel/`), and `noctalia` from Fedora at a
+  reviewer completes; specs and Lucciola's patches, two for colour and one
+  for the touchpad, in `umbriel/`), and `noctalia` from Fedora at a
   pinned version (`NOCTALIA_VR` in the Containerfile, the Fedora tag comes
   from the base: bump it only together with a test boot, since upstream
   supports only its latest release; Renovate proposes it in one PR with

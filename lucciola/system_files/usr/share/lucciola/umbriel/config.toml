@@ -39,6 +39,10 @@ show_cheatsheet = false
 # Touchpad as in GNOME: tap to click, natural scrolling, two fingers pressed
 # for a right click. scroll_factor: libinput's raw speed is fast on this
 # hardware; the window rules below keep every toolkit at the same pace.
+# While you type the touchpad is off, and stays off for a second after the
+# last key: with libinput's half second a palm that brushed it between two
+# words moved the pointer or clicked. Shorter or longer, in milliseconds:
+# disable_while_typing_timeout_ms in ~/.config/umbriel/lucciola.toml.
 [input.keyboard]
 numlock_toggle = true
 
@@ -46,6 +50,7 @@ numlock_toggle = true
 tap = true
 natural_scroll = true
 disable_while_typing = true
+disable_while_typing_timeout_ms = 1000
 click_method = "clickfinger"
 scroll_factor = 0.15
 

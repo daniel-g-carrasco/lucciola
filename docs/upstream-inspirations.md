@@ -287,6 +287,10 @@ the same feature differently and still accept our patch.
   Check fingerprint, password fallback, cancellation and user switching.
 - Keep both SDR patches until [Umbriel #885](https://github.com/noctalia-dev/umbriel/issues/885)
   is resolved and the tagged and untagged colour tests agree.
+- Umbriel's 0003 (2026-12-30) passes libinput's disable-while-typing time
+  (libinput 1.31) to `input.touchpad`. Drop it when an Umbriel release has a
+  key of its own for that time, and move the value in Lucciola's
+  `config.toml` to that key.
 - [oo7 #594](https://github.com/linux-credentials/oo7/pull/594) moved bus
   registration after initialization. The keyring status command now
   queries once. When testing cold activation use a VM or a separate UID.
