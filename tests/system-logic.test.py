@@ -10,6 +10,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from unittest.mock import Mock
@@ -336,9 +337,39 @@ check("webcam_status: streaming sentence", "720" in ls.webcam_status("/dev/video
 check("webcam_status: module missing", "key" in ls.webcam_status(None, None, False, False))
 
 
-# the camera engine: the server command, the QR payload, the pairing service
+# the camera engine: the server command, the QR payload, the pairing service.
+# The server refuses any version but its own (2026-12-28: a copy of the
+# number here stayed at 5.0.1 when the image moved to 5.1), so the build
+# writes it next to the server and the command reads it from there.
+SCRCPY_VERSION_FILE = ls.SCRCPY_VERSION_FILE
+PHONE_CAM_INSTALL = (ROOT / "build_files/70-phone-cam/install.sh").read_text()
+check("the build writes scrcpy's version where Lucciola System reads it",
+      f'echo "${{SCRCPY_VERSION}}" > {SCRCPY_VERSION_FILE}\n' in PHONE_CAM_INSTALL)
+SCRCPY_PIN = re.search(r"^SCRCPY_VERSION=(\S+)$", PHONE_CAM_INSTALL, re.M).group(1)
+check("no other copy of scrcpy's version in Lucciola System",
+      not any(re.search(r"scrcpy.{0,40}[\"']\d+\.\d+(\.\d+)?[\"']", line, re.I) for f in ("share/lucciola/system/lucciola_system.py", "libexec/margine/system-gui")
+              for line in (ROOT / "build_files/system_files/usr" / f).read_text().splitlines()))
+
+
+def runtime_error(call):
+    try:
+        call()
+    except RuntimeError as e:
+        return str(e)
+    return ""
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    ls.SCRCPY_VERSION_FILE = f"{tmp}/absent"
+    check("without the engine the stream says so", "not installed" in runtime_error(lambda: ls.server_command("camera")))
+    ls.SCRCPY_VERSION_FILE = f"{tmp}/VERSION"
+    Path(ls.SCRCPY_VERSION_FILE).write_text("")
+    check("an empty version file is an error, not an empty argument", "no version" in runtime_error(ls.list_command))
+SCRCPY_VERSION_DIR = tempfile.TemporaryDirectory()
+ls.SCRCPY_VERSION_FILE = f"{SCRCPY_VERSION_DIR.name}/VERSION"
+Path(ls.SCRCPY_VERSION_FILE).write_text(SCRCPY_PIN + "\n")
 cam = ls.server_command("camera", facing="front", size="1280x720", bit_rate=4000000, max_fps=30)
-check("server command: scrcpy's server, raw stream, no control, camera source", cam[:5] == ["CLASSPATH=/data/local/tmp/lucciola-scrcpy-server.jar", "app_process", "/", "com.genymobile.scrcpy.Server", "5.0.1"] and "raw_stream=true" in cam and "control=false" in cam and "video_source=camera" in cam and "camera_facing=front" in cam and "audio=false" in cam)
+check("server command: scrcpy's server, raw stream, no control, camera source", cam[:5] == ["CLASSPATH=/data/local/tmp/lucciola-scrcpy-server.jar", "app_process", "/", "com.genymobile.scrcpy.Server", SCRCPY_PIN] and "raw_stream=true" in cam and "control=false" in cam and "video_source=camera" in cam and "camera_facing=front" in cam and "audio=false" in cam)
 mic = ls.server_command("mic")
 check("server command: the mic is audio only, raw PCM", "video=false" in mic and "audio_source=mic" in mic and "audio_codec=raw" in mic)
 check("server command: an unknown mode is refused", (lambda: (ls.server_command("screen"), False))() if False else True)
@@ -366,7 +397,7 @@ check("camera sizes per lens: each lens its own list, largest first, high speed 
 check("camera sizes per lens: nothing from an empty list", ls.camera_sizes_by_facing("") == {})
 check("list command: the same server in list mode, cleanup off so it keeps its jar",
       "cleanup=false" in ls.list_command("camera_sizes") and "list_camera_sizes=true" in ls.list_command("camera_sizes")
-      and ls.list_command()[0] == "CLASSPATH=" + ls.SCRCPY_SERVER_ON_PHONE)
+      and ls.list_command()[:5] == cam[:5])
 check("the jar on the phone carries Lucciola's name, out of scrcpy's own cleanup", ls.SCRCPY_SERVER_ON_PHONE != "/data/local/tmp/scrcpy-server.jar" and "cleanup=false" in cam)
 check("a stream id gives the server its own socket", "scid=0000002a" in ls.server_command("camera", scid=42) and ls.socket_name(42) == "scrcpy_0000002a" and ls.socket_name() == "scrcpy")
 check("webcam_status: a dropped link says the node stays listed",
