@@ -7,6 +7,22 @@ stable release is cut.
 
 ## [Unreleased]
 
+### Changed (2026-12-30)
+- Mouse and keyboard from the phone: xdg-desktop-portal-luminous 0.1.24.
+  Lucciola asks once whether the phone link may move the pointer and type,
+  and "AlwaysAllow" is remembered; before, a screen had to be picked with a
+  click at every session. The pointer reaches every screen, and a press and
+  its release can no longer arrive swapped.
+- New releases of luminous and of the login screen (Noctalia Greeter) are
+  now proposed automatically, like Umbriel's: luminous 0.1.22 had been out
+  since 8 November and nothing said so.
+
+### Removed (2026-12-30)
+- What only the bases before Fedora's own image needed: 47 names in the list
+  of packages the build removes (an installer, Docker, a compiler and more),
+  which nothing brings any more, and the step that updated ostree and bootc
+  when the base's were too old. Nothing else in the image changes.
+
 ### Added (2026-12-26)
 - A build stops when a package comes from a different vendor from the one it
   has in the published image, unless the change is listed. On 25 December

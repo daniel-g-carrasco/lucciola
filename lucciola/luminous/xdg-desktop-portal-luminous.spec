@@ -23,7 +23,7 @@ Name:           xdg-desktop-portal-luminous
 Version:        %{luminous_version}
 Release:        1%{?dist}
 Summary:        xdg-desktop-portal backend for wlroots-style compositors (RemoteDesktop in Lucciola)
-License:        MIT
+License:        GPL-3.0-or-later
 URL:            https://github.com/waycrate/xdg-desktop-portal-luminous
 Source0:        %{url}/archive/refs/tags/v%{version}.tar.gz
 # The pkg-config names the tag's -sys crates probe for (glib, gobject, gio,
@@ -57,7 +57,7 @@ Requires:       pipewire-libs
 
 %description
 A backend for xdg-desktop-portal that serves Screenshot, ScreenCast,
-RemoteDesktop, InputCapture, Settings, Access, Background and Clipboard on
+RemoteDesktop, InputCapture, Settings, Access, Background, Clipboard and Usb on
 wlroots-style Wayland compositors. Lucciola uses its RemoteDesktop under
 Umbriel, where the GNOME backend has nothing to offer.
 
@@ -87,5 +87,9 @@ sed 's|@xdg_install_dir@|%{_libexecdir}|' misc/xdg-desktop-portal-luminous.servi
 %{_userunitdir}/xdg-desktop-portal-luminous.service
 
 %changelog
-* Fri Oct 23 2026 Daniel Grasso Carrasco <code@danielgrasso.com> - %{luminous_version}-1
+* Wed Dec 30 2026 Daniel Grasso Carrasco <code@danielgrasso.com> - 0.1.24-1
+- 0.1.24: asks before an app gets the pointer and the keyboard; the license
+  field says GPL-3.0-or-later, as the tag's Cargo.toml now does
+
+* Fri Oct 23 2026 Daniel Grasso Carrasco <code@danielgrasso.com> - 0.1.21-1
 - Built from the upstream tag for the Lucciola image: RemoteDesktop under niri

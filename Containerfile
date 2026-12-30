@@ -52,17 +52,20 @@
 ARG BASE_IMAGE=quay.io/fedora/fedora-silverblue:45
 # Noctalia Greeter's pinned tag and the sha256 of its archive: declared here,
 # before any FROM, so the stage that builds it and the step that installs it
-# read the same value (see the greeter-rpm stage).
+# read the same value (see the greeter-rpm stage). Here and below, Renovate
+# proposes a new tag from the "renovate:" line right above a version
+# (.github/renovate.json5); the sha256 is set by hand.
+# renovate: depName=noctalia-dev/noctalia-greeter
 ARG NOCTALIA_GREETER_VERSION=1.7.3
 ARG NOCTALIA_GREETER_SHA256=c62bb5879e9db264d3bc1a9e4b9224e49f2c14da53be44204a0dd2b119c0082a
 # xdg-desktop-portal-luminous's pinned tag and archive sha256, the same way
 # (see the luminous-rpm stage).
-ARG LUMINOUS_VERSION=0.1.21
-ARG LUMINOUS_SHA256=d6df0ac024409de9e38f0890799b0ef3eaf71156692cc48fc0fe9059f79e8b58
+# renovate: depName=waycrate/xdg-desktop-portal-luminous
+ARG LUMINOUS_VERSION=0.1.24
+ARG LUMINOUS_SHA256=bde10b21fe05db1309191f4cfe0ced9dcf933c8c8f441cbab4d05588fa7ba987
 # Umbriel (the compositor of the Lucciola session) and its portal backend:
 # pinned release tags and the sha256 of their archives (see the umbriel-rpm
-# stage). Renovate proposes new tags from the "renovate:" lines
-# (.github/renovate.json5); the sha256 is set by hand.
+# stage).
 # renovate: depName=noctalia-dev/umbriel
 ARG UMBRIEL_VERSION=1.1.0
 ARG UMBRIEL_SHA256=b1032404060f4c0d5e783ac0bf3acde70e0f49a2f67c85c3b998cdbad230d13c
@@ -139,11 +142,13 @@ RUN --mount=type=cache,dst=/var/cache \
 # needs the RemoteDesktop portal, and neither the GNOME backend nor Umbriel's
 # offers it there. Not in Fedora; built here like the greeter, from the tag's archive
 # checked against its sha256, the crates at the versions Cargo.lock pins.
-# v0.1.21 is commit 5674aa3b89cc3456085909ce0c9a4d701d8e5981. To move the
+# v0.1.24 is commit 8df0c7a64298a266dd02091bdd6617e79f304fc7. To move the
 # tag: set the version and the sha256 of
 # https://github.com/waycrate/xdg-desktop-portal-luminous/archive/refs/tags/v<version>.tar.gz
 # (the ARGs at the top), check the spec's BuildRequires against the tag's
-# Cargo.toml, test remote input from the phone.
+# Cargo.toml, test remote input from the phone. Since 0.1.24 luminous asks
+# on the screen before an app may move the pointer or type, and remembers
+# "AlwaysAllow" in ~/.config/xdg-desktop-portal-luminous/whitelist.json.
 FROM ${BASE_IMAGE} AS luminous-rpm
 ARG LUMINOUS_VERSION
 ARG LUMINOUS_SHA256

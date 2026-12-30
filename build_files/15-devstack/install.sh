@@ -242,16 +242,14 @@ if rpm -q rocm-hip >/dev/null 2>&1 && ! rpm -q hipcc >/dev/null 2>&1 && ! rpm -q
 fi
 
 # --- 2. Docker CE: not in the image since 2026-10-10 ---------------------
-# 12-base-trim removes what a base ships; `ujust lucciola-docker` layers it
-# from Docker's repository (key pinned by fingerprint, same as the key
-# check here used to do) for the few tools wired to Docker's own daemon.
+# `ujust lucciola-docker` layers it from Docker's repository (key pinned by
+# fingerprint) for the few tools wired to Docker's own daemon.
 
 # --- 3. VS Code: on demand ------------------------------------------------
-# The RPM a base ships is removed by 12-base-trim; `ujust lucciola-vscode`
-# layers it from Microsoft's repository (key pinned) for whoever needs the
-# native build, e.g. extensions that run host tools. The Flatpak
-# (com.visualstudio.code) was preinstalled from 2026-10-10 to 2026-10-18;
-# now it is in Bazaar like any other app.
+# `ujust lucciola-vscode` layers it from Microsoft's repository (key pinned)
+# for whoever needs the native build, e.g. extensions that run host tools.
+# The Flatpak (com.visualstudio.code) was preinstalled from 2026-10-10 to
+# 2026-10-18; now it is in Bazaar like any other app.
 
 # --- 3b. Universal Blue's own packages -------------------------------------
 # From their ublue-os/packages COPR, key pinned by fingerprint, repo removed
@@ -360,7 +358,4 @@ if ! unmet="$(dnf check --dependencies 2>&1)"; then
   err "unmet dependencies after devstack:"; echo "$unmet" >&2; exit 1
 fi
 [[ -f /usr/lib/systemd/system/flatpak-preinstall.service ]] || { err "flatpak-preinstall.service missing: no Flatpak would be installed at first boot"; exit 1; }
-if rpm -q docker-ce >/dev/null 2>&1 || rpm -q incus >/dev/null 2>&1; then
-  err "docker-ce or incus still in the image after base-trim"; exit 1
-fi
 log "developer stack complete"

@@ -112,4 +112,19 @@ check_image "ostree-image-signed:docker://other.example/$repo:stable" FAIL
 check_image "other://$repo:stable" FAIL
 check_image "ostree-image-signed:docker://$repo:stable/foo" FAIL
 check_image "ostree-unverified-registry:$repo@sha256:abc" FAIL
+# Every version the Containerfile pins must be one Renovate reads, with its own
+# expression: luminous and the greeter had none, and nobody was told of
+# luminous 0.1.22 for seven weeks (2026-12-30).
+python3 -I - <<'PY'
+import re, sys
+containerfile = open("Containerfile").read()
+renovate = open(".github/renovate.json5").read()
+# JSON5 doubles the backslashes; Renovate's named groups are (?P<name>...) here.
+expressions = [e.replace("\\\\", "\\").replace("(?<", "(?P<") for e in re.findall(r"'(# renovate: depName=[^']+)'", renovate)]
+followed = {re.search(r"ARG (\w+)=", m[0])[1] for e in expressions for m in re.finditer(e, containerfile)}
+pinned = re.findall(r"^ARG ([A-Z_]+_(?:VERSION|VR))=\d+\.\d+\.\d+", containerfile, re.M)
+missing = [name for name in pinned if name not in followed]
+if not pinned or missing:
+    sys.exit(f"pinned in the Containerfile without a renovate line: {missing or 'nothing found'}")
+PY
 echo "maintenance checks passed"

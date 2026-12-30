@@ -244,22 +244,25 @@
       extractVersionTemplate: '^v(?<version>.+)$',
     },
     {
-      // Umbriel, the Lucciola session's compositor, and its portal backend:
-      // release tags pinned in the Containerfile (UMBRIEL_VERSION,
-      // UMBRIEL_PORTAL_VERSION), each under a "# renovate: depName=" line
-      // that names its repository (2026-12-12, at 1.0.0). Proposed, never
+      // The programs the Containerfile builds from a pinned GitHub release:
+      // Umbriel and its portal backend (2026-12-12), Noctalia Greeter and
+      // xdg-desktop-portal-luminous (2026-12-30; until then nobody was told
+      // of luminous 0.1.22, out since 8 November). Each version has a
+      // "# renovate: depName=" line right above it that names its
+      // repository: one more program needs only that line. Proposed, never
       // automerged: the Containerfile rule above holds the PR for a reviewer
-      // and labels it vm-test. Nothing re-hashes the archive (upstream
-      // publishes no signed checksums, review N2), so the PR's build stops at
-      // the sha256 check until the reviewer sets the sha256 of each tag that
-      // moved and goes through the rest of the list in the Containerfile's
-      // umbriel-rpm stage (patches, specs, configuration).
+      // and labels it vm-test. Nothing re-hashes the archives (upstream
+      // publishes no signed checksums, review N2) and no pull request builds
+      // the image: before merging, the reviewer sets the sha256 of each tag
+      // that moved, goes through the list in the comment of its stage in the
+      // Containerfile (patches, spec, configuration) and builds it. A sha256
+      // left behind stops the build on main.
       customType: 'regex',
       managerFilePatterns: [
         '/^Containerfile$/',
       ],
       matchStrings: [
-        '# renovate: depName=(?<depName>noctalia-dev/[a-z-]+)\\nARG UMBRIEL_(?:PORTAL_)?VERSION=(?<currentValue>\\d+\\.\\d+\\.\\d+)\\n',
+        '# renovate: depName=(?<depName>[\\w.-]+/[\\w.-]+)\\nARG [A-Z_]+_VERSION=(?<currentValue>\\d+\\.\\d+\\.\\d+)\\n',
       ],
       datasourceTemplate: 'github-releases',
       extractVersionTemplate: '^v(?<version>.+)$',

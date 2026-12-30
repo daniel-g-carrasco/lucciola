@@ -386,9 +386,7 @@ jobs:
         # workflow (ublue-os/bazzite#.github/workflows/build.yml). Wins:
         #   1. No more "Node.js 20 deprecated" runner warning — there's
         #      no JavaScript action involved at all.
-        #   2. No more dependency on the buildah-build action publishing
-        #      a Node-24 tag (upstream redhat-actions/buildah-build#155
-        #      is still open).
+        #   2. No dependency on the buildah-build action's own releases.
         #   3. Direct shell = trivial to debug locally; same flags work
         #      on a developer laptop.
         # All env vars referenced below are expanded by GHA before the

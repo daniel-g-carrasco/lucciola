@@ -193,7 +193,7 @@ jobs:
         # relabels every layer of a plain (non-ostree) image at import and
         # ostree 2026.2 counted those duplicate writes as real space, so the
         # min-free-space check tripped on 33, 50 and 70 GiB disks alike. Fixed
-        # by keeping ostree/bootc current in the image (13-boot-stack, #401).
+        # in ostree 2026.3 (ostreedev/ostree#3614), which the base has.
         env:
           IMG: ${{ steps.ref.outputs.pinned }}
         run: .github/scripts/build-qcow2.sh "$IMG" disk_config/disk-smoke.toml
