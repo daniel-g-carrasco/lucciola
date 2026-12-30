@@ -1640,8 +1640,9 @@ def webcam_status(device, stream, adb_ready, wireless_ready, service_seen=False)
 
 # ── the phone camera engine: scrcpy's server driven by us, into PipeWire ──
 
-SCRCPY_VERSION = "5.0.1"
 SCRCPY_SERVER = "/usr/lib/margine/scrcpy/scrcpy-server"
+# Written by build_files/70-phone-cam from the version it installs.
+SCRCPY_VERSION_FILE = "/usr/lib/margine/scrcpy/VERSION"
 # Our own name for the jar on the phone: a server started with cleanup on
 # (what the scrcpy client does) deletes its jar at start, so a copy under
 # scrcpy's name vanishes under us whenever scrcpy runs.
@@ -1681,6 +1682,26 @@ def video_caps(size, fmt="I420", rate=True):
     return caps + (",framerate=30/1" if rate else "")
 
 
+def scrcpy_version():
+    """The version of the installed server, its first argument: with any
+    other the server refuses to start. It is read, not written here: a copy
+    in this file stayed at 5.0.1 when the image moved to 5.1 and 5.2, and
+    the phone camera stopped working (2026-12-28)."""
+    try:
+        with open(SCRCPY_VERSION_FILE, encoding="utf-8") as f:
+            version = f.read().strip()
+    except OSError as e:
+        raise RuntimeError(f"the phone camera's engine is not installed: {e}") from e
+    if not version:
+        raise RuntimeError(f"the phone camera's engine has no version: {SCRCPY_VERSION_FILE} is empty")
+    return version
+
+
+def server_start():
+    """How the phone runs scrcpy's server, before the options."""
+    return ["CLASSPATH=" + SCRCPY_SERVER_ON_PHONE, "app_process", "/", "com.genymobile.scrcpy.Server", scrcpy_version()]
+
+
 def socket_name(scid=None):
     """The abstract socket the server listens on: scrcpy, or scrcpy_<scid>
     with a stream id, so two streams starting at once never share one."""
@@ -1691,10 +1712,10 @@ def server_command(mode, facing="back", size="1280x720", bit_rate=4000000, max_f
     """The command run on the phone through `adb shell` for one stream:
     scrcpy's own server, in raw-stream mode (no headers, no control), so a
     plain TCP socket carries bare H.264 (camera) or bare PCM (mic) that
-    GStreamer reads straight. Versions must match the bundled jar; cleanup
-    stays off or the server deletes the jar."""
-    base = ["CLASSPATH=" + SCRCPY_SERVER_ON_PHONE, "app_process", "/", "com.genymobile.scrcpy.Server", SCRCPY_VERSION,
-            "tunnel_forward=true", "raw_stream=true", "send_frame_meta=false", "control=false", "cleanup=false", "log_level=info"]
+    GStreamer reads straight. Cleanup stays off or the server deletes the
+    jar."""
+    base = server_start() + ["tunnel_forward=true", "raw_stream=true", "send_frame_meta=false", "control=false",
+                             "cleanup=false", "log_level=info"]
     if scid is not None:
         base.append(f"scid={scid:08x}")
     if mode == "camera":
@@ -1709,8 +1730,7 @@ def server_command(mode, facing="back", size="1280x720", bit_rate=4000000, max_f
 def list_command(what="camera_sizes"):
     """The same server in list mode: it prints the cameras and their sizes
     and exits, no client needed."""
-    return ["CLASSPATH=" + SCRCPY_SERVER_ON_PHONE, "app_process", "/", "com.genymobile.scrcpy.Server", SCRCPY_VERSION,
-            "cleanup=false", f"list_{what}=true"]
+    return server_start() + ["cleanup=false", f"list_{what}=true"]
 
 
 def qr_pairing_payload(name, password):

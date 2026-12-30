@@ -37,6 +37,11 @@ rm -f "/tmp/${SCRCPY_TAR}"
 # The release bundle carries its own adb; prefer the distro one (updated
 # by the image) and keep the bundle's server+client together.
 rm -f /usr/lib/margine/scrcpy/adb
+# Lucciola System starts the bundle's server on the phone itself, and the
+# server refuses to run unless it is told its own version. It reads the
+# version here (lucciola_system.py, scrcpy_version), so the line above is
+# the only place that names it.
+echo "${SCRCPY_VERSION}" > /usr/lib/margine/scrcpy/VERSION
 
 cat > /usr/bin/scrcpy <<'WRAP'
 #!/usr/bin/env bash

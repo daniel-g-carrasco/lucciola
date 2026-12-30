@@ -23,6 +23,12 @@ stable release is cut.
   which nothing brings any more, and the step that updated ostree and bootc
   when the base's were too old. Nothing else in the image changes.
 
+### Fixed (2026-12-30)
+- The phone camera works again. scrcpy moved to 5.1 and then 5.2 (28 and 29
+  December), but Lucciola System still introduced itself to the phone as
+  5.0.1, and scrcpy's server refuses any version but its own. The version is
+  now written once, by the build, next to the server it belongs to.
+
 ### Added (2026-12-26)
 - A build stops when a package comes from a different vendor from the one it
   has in the published image, unless the change is listed. On 25 December
