@@ -24,6 +24,11 @@ stable release is cut.
   when the base's were too old. Nothing else in the image changes.
 
 ### Fixed (2026-12-30)
+- The touchpad stays off longer while you type, so a palm that brushes it
+  between two words does not move the pointer or click. It was already off
+  while typing, but only for half a second after the last key; now it is a
+  second. `disable_while_typing_timeout_ms` under `[input.touchpad]` in
+  `~/.config/umbriel/lucciola.toml` changes it.
 - The phone camera works again. scrcpy moved to 5.1 and then 5.2 (28 and 29
   December), but Lucciola System still introduced itself to the phone as
   5.0.1, and scrcpy's server refuses any version but its own. The version is

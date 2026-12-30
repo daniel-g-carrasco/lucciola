@@ -23,7 +23,7 @@
 
 Name:           umbriel
 Version:        %{umbriel_version}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Wayland compositor with scrolling, dwindle and master layouts
 License:        MIT
 URL:            https://github.com/noctalia-dev/umbriel
@@ -31,6 +31,7 @@ URL:            https://github.com/noctalia-dev/umbriel
 Source0:        %{url}/archive/refs/tags/v%{version}.tar.gz#/%{name}-%{version}.tar.gz
 Patch0:         0001-sdr-transfer-for-staged-sdr-mapping.patch
 Patch1:         0002-srgb-tagged-like-untagged-under-sdr-mapping.patch
+Patch2:         0003-disable-while-typing-timeout.patch
 
 # The pkg-config names come from meson.build of the tag.
 BuildRequires:  gcc-c++
@@ -97,6 +98,10 @@ with ICC profiles, and fluid animations. It pairs with the Noctalia shell.
 %{_userunitdir}/umbriel-shutdown.target
 
 %changelog
+* Wed Dec 30 2026 Daniel Grasso Carrasco <code@danielgrasso.com> - %{umbriel_version}-2
+- 0003: input.touchpad.disable_while_typing_timeout_ms, how long typing
+  keeps the touchpad off.
+
 * Tue Dec 15 2026 Daniel Grasso Carrasco <code@danielgrasso.com> - %{umbriel_version}-1
 - Upstream release 1.1.0 (tag v1.1.0, commit 612abd9), built from the tag.
   0001 and 0002 apply unchanged. Built with init=systemd; the localed
